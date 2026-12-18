@@ -115,6 +115,27 @@ export function distanceToDegrees(inches, diameterIn, ratio) {
 }
 
 /* ==========================================================
+   Units (mm / in)
+   ========================================================== */
+export const MM_PER_IN = 25.4;
+const WHEELS_IN = [2.75, 3.25, 4];
+const UNITS_KEY = "torque-units";
+export function loadUnits() { try { return localStorage.getItem(UNITS_KEY) === "mm" ? "mm" : "in"; } catch (_) { return "in"; } }
+function saveUnits(u) { try { localStorage.setItem(UNITS_KEY, u); } catch (_) {} }
+const toIn = (v, u) => (u === "mm" ? v / MM_PER_IN : v);
+// Round converted input values so they read cleanly but stay equivalent.
+const roundFor = (v, u) => { const k = u === "mm" ? 100 : 10000; return Math.round(v * k) / k; };
+function wheelOptions(u, selectedIdx, withCustom) {
+  const opts = WHEELS_IN.map((d, i) => {
+    const val = u === "mm" ? String(roundFor(d * MM_PER_IN, "mm")) : String(d);
+    const label = u === "mm" ? `${fmt(d * MM_PER_IN, 2)} mm` : `${d} in`;
+    return `<option value="${val}" ${i === selectedIdx ? "selected" : ""}>${label}</option>`;
+  });
+  if (withCustom) opts.push(`<option value="custom" ${selectedIdx === -1 ? "selected" : ""}>Custom…</option>`);
+  return opts.join("");
+}
+
+/* ==========================================================
    UI
    ========================================================== */
 const I = {
@@ -143,7 +164,8 @@ export function moveIndicator(container, indSel = ".tab-ind", animate = true) {
 }
 
 export function mountCalculator(root) {
-  const state = { expr: "", history: [], justEvaluated: false, tab: "standard" };
+  const state = { expr: "", history: [], justEvaluated: false, tab: "standard", units: loadUnits() };
+  const U = state.units;
   root.innerHTML = `
     <div class="tabs full" role="tablist" data-calc-tabs>
       <span class="tab-ind"></span>
@@ -166,6 +188,14 @@ export function mountCalculator(root) {
         <button class="btn btn-ghost btn-sm" data-k="back" style="margin-top:8px" aria-label="Backspace">${I.back.replace('width="20" height="20"', 'width="15" height="15"')} Backspace</button>
       </section>
       <section data-pane="robotics" hidden>
+        <div class="units-row">
+          <span class="units-label">Units</span>
+          <div class="seg units-seg" role="radiogroup" aria-label="Units" data-units>
+            <span class="seg-ind"></span>
+            <button type="button" role="radio" data-unit="mm" class="${U === "mm" ? "on" : ""}" aria-checked="${U === "mm"}">mm</button>
+            <button type="button" role="radio" data-unit="in" class="${U === "in" ? "on" : ""}" aria-checked="${U === "in"}">in</button>
+          </div>
+        </div>
         <div class="robo-section">
           <h3>${I.gear} Gear ratio</h3>
           <div class="robo-grid">
@@ -181,8 +211,8 @@ export function mountCalculator(root) {
         <div class="robo-section">
           <h3>${I.speed} Wheel speed</h3>
           <div class="robo-grid">
-            <label class="field"><span>Wheel diameter</span><select class="select" data-r="wd"><option value="2.75">2.75 in</option><option value="3.25" selected>3.25 in</option><option value="4">4 in</option><option value="custom">Custom…</option></select></label>
-            <label class="field" data-custom-wd hidden><span>Custom (in)</span><input class="input" type="number" step="0.01" min="0" value="3.5" data-r="wdc"></label>
+            <label class="field"><span>Wheel diameter</span><select class="select" data-r="wd">${wheelOptions(U, 1, true)}</select><i class="eq" data-eq="wd"></i></label>
+            <label class="field" data-custom-wd hidden><span>Custom (<b data-u>${U}</b>)</span><input class="input" type="number" step="${U === "mm" ? "0.1" : "0.01"}" min="0" value="${U === "mm" ? roundFor(3.5 * MM_PER_IN, "mm") : 3.5}" data-r="wdc"></label>
             <label class="field"><span>Wheel RPM</span><input class="input" type="number" min="0" value="360" data-r="wrpm"></label>
           </div>
           <button class="btn btn-ghost btn-sm" data-use-rpm style="margin-top:8px">Use output RPM from gear ratio</button>
@@ -194,8 +224,8 @@ export function mountCalculator(root) {
         <div class="robo-section">
           <h3>${I.ruler} Distance → motor degrees</h3>
           <div class="robo-grid">
-            <label class="field"><span>Distance (in)</span><input class="input" type="number" step="0.1" value="24" data-r="dist"></label>
-            <label class="field"><span>Wheel diameter</span><select class="select" data-r="dwd"><option value="2.75">2.75 in</option><option value="3.25" selected>3.25 in</option><option value="4">4 in</option></select></label>
+            <label class="field"><span>Distance (<b data-u>${U}</b>)</span><input class="input" type="number" step="${U === "mm" ? "1" : "0.1"}" value="${U === "mm" ? roundFor(24 * MM_PER_IN, "mm") : 24}" data-r="dist"></label>
+            <label class="field"><span>Wheel diameter</span><select class="select" data-r="dwd">${wheelOptions(U, 1, false)}</select><i class="eq" data-eq="dwd"></i></label>
             <label class="field"><span>Gear ratio</span><input class="input" type="number" step="0.01" min="0" value="1.67" data-r="dratio"></label>
           </div>
           <p class="hint">Gear ratio = motor turns per wheel turn (driven ÷ driving). Use 1 for direct drive.</p>
@@ -211,6 +241,7 @@ export function mountCalculator(root) {
   const exprEl = $("[data-expr]");
   const resEl = $("[data-result]");
   const tabs = $("[data-calc-tabs]");
+  const unitsSeg = $("[data-units]");
   requestAnimationFrame(() => moveIndicator(tabs, ".tab-ind", false));
 
   // ---- Tabs ----
@@ -223,6 +254,7 @@ export function mountCalculator(root) {
     root.querySelectorAll("[data-pane]").forEach((p) => {
       const show = p.dataset.pane === state.tab;
       p.hidden = !show;
+      if (show && p.dataset.pane === "robotics") moveIndicator(unitsSeg, ".seg-ind", false);
       if (show && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         p.animate([{ opacity: 0, transform: `translateX(${state.tab === "robotics" ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(0.22,1,0.36,1)" });
       }
@@ -331,21 +363,57 @@ export function mountCalculator(root) {
   const r = (n) => root.querySelector(`[data-r="${n}"]`);
   const o = (n) => root.querySelector(`[data-o="${n}"]`);
   const unit = (v, u) => `${v}<small>${u}</small>`;
+  const U2 = () => state.units;
   function compute() {
     const g = gearRatio(+r("drv").value, +r("dvn").value, +r("cart").value);
     o("ratio").innerHTML = g ? unit(fmt(g.ratio, 3) + " : 1", g.kind) : "—";
     o("rpm").innerHTML = g ? unit(fmt(g.outputRpm, 1), "RPM") : "—";
     const wdSel = r("wd").value;
     root.querySelector("[data-custom-wd]").hidden = wdSel !== "custom";
-    const wd = wdSel === "custom" ? +r("wdc").value : +wdSel;
+    const u = U2();
+    // In mm mode, show the familiar inch size next to the preset label.
+    for (const k of ["wd", "dwd"]) {
+      const el = root.querySelector(`[data-eq="${k}"]`), i = r(k).selectedIndex;
+      el.textContent = u === "mm" && r(k).value !== "custom" && WHEELS_IN[i] ? `= ${WHEELS_IN[i]} in wheel` : "";
+    }
+    const wd = toIn(wdSel === "custom" ? +r("wdc").value : +wdSel, u);
     const w = wheelSpeed(wd, +r("wrpm").value);
-    o("ins").innerHTML = w ? unit(fmt(w.inPerSec, 1), "in/s") : "—";
-    o("fts").innerHTML = w ? unit(fmt(w.ftPerSec, 2), "ft/s") : "—";
-    const d = distanceToDegrees(+r("dist").value, +r("dwd").value, +r("dratio").value);
+    if (u === "mm") {
+      o("ins").innerHTML = w ? unit(fmt(w.inPerSec * MM_PER_IN, 0), "mm/s") : "—";
+      o("fts").innerHTML = w ? unit(fmt((w.inPerSec * MM_PER_IN) / 1000, 3), "m/s") : "—";
+    } else {
+      o("ins").innerHTML = w ? unit(fmt(w.inPerSec, 1), "in/s") : "—";
+      o("fts").innerHTML = w ? unit(fmt(w.ftPerSec, 2), "ft/s") : "—";
+    }
+    const d = distanceToDegrees(toIn(+r("dist").value, u), toIn(+r("dwd").value, u), +r("dratio").value);
     o("rot").innerHTML = d ? unit(fmt(d.rotations, 3), "rev") : "—";
     o("deg").innerHTML = d ? unit(fmt(d.motorDegrees, 1), "°") : "—";
     return g;
   }
+  // ---- Units toggle: convert entered values so results stay equivalent ----
+  function setUnits(next) {
+    const prev = state.units;
+    if (next === prev) return;
+    const conv = (v) => (isFinite(v) && String(v) !== "" ? roundFor(next === "mm" ? v * MM_PER_IN : v / MM_PER_IN, next) : v);
+    const wdIdx = r("wd").selectedIndex, dwdIdx = r("dwd").selectedIndex;
+    const isCustom = r("wd").value === "custom";
+    if (r("wdc").value !== "") r("wdc").value = conv(+r("wdc").value);
+    if (r("dist").value !== "") r("dist").value = conv(+r("dist").value);
+    r("wd").innerHTML = wheelOptions(next, isCustom ? -1 : wdIdx, true);
+    r("dwd").innerHTML = wheelOptions(next, dwdIdx, false);
+    r("wdc").step = next === "mm" ? "0.1" : "0.01";
+    r("dist").step = next === "mm" ? "1" : "0.1";
+    root.querySelectorAll("[data-u]").forEach((el) => (el.textContent = next));
+    state.units = next;
+    saveUnits(next);
+    unitsSeg.querySelectorAll("button").forEach((b) => { const on = b.dataset.unit === next; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+    moveIndicator(unitsSeg, ".seg-ind", true);
+    compute();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.querySelectorAll('[data-pane="robotics"] .result .v').forEach((v) => v.animate([{ opacity: 0.35, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(0.22,1,0.36,1)" }));
+    }
+  }
+  unitsSeg.addEventListener("click", (e) => { const b = e.target.closest("button[data-unit]"); if (b) setUnits(b.dataset.unit); });
   root.querySelector('[data-pane="robotics"]').addEventListener("input", compute);
   root.querySelector('[data-pane="robotics"]').addEventListener("change", compute);
   root.querySelector("[data-use-rpm]").addEventListener("click", () => {
@@ -357,6 +425,7 @@ export function mountCalculator(root) {
 
   return {
     destroy() { window.removeEventListener("keydown", onKey); },
-    relayout() { moveIndicator(tabs, ".tab-ind", false); },
+    relayout() { moveIndicator(tabs, ".tab-ind", false); moveIndicator(unitsSeg, ".seg-ind", false); },
+    setUnits,
   };
 }

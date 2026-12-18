@@ -101,6 +101,15 @@ function createDemoBackend(reason) {
     async getMyProfile() { const p = me(); return p ? clone(p) : null; },
     async touchLastSeen() { const p = me(); if (p) p.last_seen_at = nowIso(); },
     async updateMyName(name) { const p = me(); if (p) { p.name = name; emit("profiles"); } },
+    async updateProfileName(id, name) {
+      await wait(200);
+      const p = db.profiles.find((x) => x.id === id);
+      const self = me();
+      if (!p) throw new Error("Member not found");
+      if (!self || (self.id !== id && self.role !== "admin")) throw new Error("You can only change your own name.");
+      p.name = name; emit("profiles");
+      return clone(p);
+    },
     async listProfiles() { return clone(db.profiles); },
     async listTasks() {
       const p = me();
@@ -214,6 +223,12 @@ function createSupabaseBackend(sb, recoveryFromUrl) {
     async updateMyName(name) {
       const u = cachedUser; if (!u) return;
       unwrap(await sb.from("profiles").update({ name }).eq("id", u.id));
+    },
+    async updateProfileName(id, name) {
+      const rows = unwrap(await sb.from("profiles").update({ name }).eq("id", id).select());
+      // RLS filters rows silently: no row back means the update wasn't allowed.
+      if (!rows || !rows.length) throw new Error("You don't have permission to change that name.");
+      return rows[0];
     },
     async listProfiles() { return unwrap(await sb.from("profiles").select("*").order("created_at", { ascending: true })); },
     async listTasks() { return unwrap(await sb.from("tasks").select("*").order("due_date", { ascending: true, nullsFirst: false })); },

@@ -28,6 +28,7 @@ const ICON = {
   alert: (s) => svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>', s),
   list: (s) => svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', s),
   sparkle: (s) => svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>', s),
+  user: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>', s),
   eye: (s) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
   google: () => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
   spinner: (s = 16) => `<svg class="spin" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>`,
@@ -44,6 +45,24 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
 const reduced = () => prefersReducedMotion();
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+// Display name: profiles.name, never the email. Fall back to the part before @ only when name is empty,
+// and strip a domain if an email ever ended up stored as a name.
+const emailPrefix = (e) => String(e || "").split("@")[0];
+function displayName(p) {
+  if (!p) return "";
+  let n = String(p.name || "").trim();
+  if (n.includes("@")) n = emailPrefix(n);
+  return n || emailPrefix(p.email) || "Member";
+}
+const cleanName = (n) => { const s = String(n || "").trim(); return s.includes("@") ? emailPrefix(s) : s; };
+// True when the name is still the auto-filled email prefix (or blank / an email).
+function nameLooksAuto(p) {
+  if (!p) return false;
+  const n = String(p.name || "").trim();
+  if (!n || n.includes("@")) return true;
+  const pre = emailPrefix(p.email).toLowerCase();
+  return !!pre && n.toLowerCase() === pre;
+}
 const firstName = (n) => (String(n || "").trim().split(/\s+/)[0] || "there");
 const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?";
 const AV = [["#2563eb", "#7c3aed"], ["#0891b2", "#2563eb"], ["#16a34a", "#0d9488"], ["#ea580c", "#db2777"], ["#9333ea", "#c026d3"], ["#0f766e", "#65a30d"], ["#e11d48", "#f97316"]];
@@ -201,7 +220,7 @@ const isAdmin = () => S.profile && S.profile.role === "admin" && S.profile.statu
 const adminView = () => isAdmin() && !S.viewAsId;
 const me = () => (S.viewAsId ? S.profiles.find((p) => p.id === S.viewAsId) : S.profile) || S.profile;
 const myTasks = () => S.tasks.filter((t) => t.assignee_id === me().id);
-const profileName = (id) => (S.profiles.find((p) => p.id === id) || {}).name || "Unassigned";
+const profileName = (id) => { const p = S.profiles.find((x) => x.id === id); return p ? displayName(p) : "Unassigned"; };
 const demoPill = () => (isDemo() ? `<span class="pill-demo" title="${esc(S.backend.reason || "Demo mode")}">Demo</span>` : "");
 
 function stopLive() {
@@ -275,7 +294,7 @@ function renderAuth(errorMsg = "") {
         <button class="${signup ? "on" : ""}" data-tab="signup" role="tab">Create account</button>
       </div>
       <form data-auth-form novalidate>
-        <label class="field" data-name-field ${signup ? "" : "hidden"}><span>Name</span><input class="input" name="name" autocomplete="name" placeholder="Your full name"></label>
+        <label class="field" data-name-field ${signup ? "" : "hidden"}><span>Name</span><input class="input" name="name" autocomplete="name" maxlength="40" placeholder="Your full name"></label>
         <label class="field"><span>Email</span><input class="input" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
         <div class="field">
           <div class="pw-head"><label for="auth-pw">Password</label><button type="button" class="link-btn" data-forgot ${signup ? "hidden" : ""}>Forgot password?</button></div>
@@ -334,6 +353,7 @@ function renderAuth(errorMsg = "") {
     errEl.textContent = "";
     const su = S.authTab === "signup";
     if (su && !name) return (errEl.textContent = "Please enter your name.");
+    if (su && name.length > 40) return (errEl.textContent = "Keep your name to 40 characters or fewer.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return (errEl.textContent = "Please enter a valid email.");
     if (!password || (su && password.length < 6)) return (errEl.textContent = su ? "Password must be at least 6 characters." : "Please enter your password.");
     const btn = $("[data-submit]");
@@ -376,7 +396,7 @@ function renderPending() {
   statusShell(`
     <div class="status-icon wait">${ICON.clock(26)}</div>
     <h2>Waiting for approval</h2>
-    <p>Thanks${S.profile?.name ? ", " + esc(firstName(S.profile.name)) : ""}! Your request to join team ${TEAM_NAME} has been sent. You'll get in as soon as the team admin approves it.</p>
+    <p>Thanks${S.profile ? ", " + esc(firstName(displayName(S.profile))) : ""}! Your request to join team ${TEAM_NAME} has been sent. You'll get in as soon as the team admin approves it.</p>
     <div class="status-line"><span class="pulse-dot"></span>Checking every 10 seconds</div>
     <div class="form-actions" style="justify-content:center">
       ${isDemo() ? `<button class="btn" data-demo-approve>Simulate approval (demo)</button>` : ""}
@@ -505,16 +525,16 @@ function tabbarHtml() {
 }
 function topbarHtml() {
   const p = me();
-  const titles = { home: `${greeting()}, ${esc(firstName(p.name))}`, calc: "Calculator", team: "Team" };
+  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team" };
   const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}` };
   return `
     <span class="mobile-logo">${logoHtml(false)}</span>
     <div class="greet"><h1>${titles[S.view]}</h1><p>${subs[S.view]}</p></div>
     <div class="topbar-right">
-      ${S.viewAsId ? `<span class="chip" style="color:var(--accent);background:var(--accent-soft);border-color:transparent">${ICON.eye(13)} Viewing as ${esc(firstName(p.name))}</span>` : ""}
+      ${S.viewAsId ? `<span class="chip" style="color:var(--accent);background:var(--accent-soft);border-color:transparent">${ICON.eye(13)} Viewing as ${esc(firstName(displayName(p)))}</span>` : ""}
       ${demoPill()}
       <div class="menu-wrap">
-        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu" style="border:0;background:none">${avatar(S.profile.name)}</button>
+        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu" style="border:0;background:none">${avatar(displayName(S.profile))}</button>
       </div>
     </div>`;
 }
@@ -554,7 +574,7 @@ function toggleViewAs() {
   if (S.view === "team") S.view = "home";
   refreshChrome();
   renderView(true);
-  toast(S.viewAsId ? `Viewing as ${firstName(m.name)}` : "Back to admin view");
+  toast(S.viewAsId ? `Viewing as ${firstName(displayName(m))}` : "Back to admin view");
 }
 function onChromeClick(e) {
   if (!e.target.closest(".shell, .tabbar")) return; // auth/status screens bind their own handlers
@@ -571,7 +591,8 @@ function toggleMenu() {
   const el = document.createElement("div");
   el.className = "menu"; el.setAttribute("role", "menu");
   el.innerHTML = `
-    <div class="menu-head"><strong>${esc(S.profile.name)}</strong><span>${esc(S.profile.email || "")}${isAdmin() ? " · Admin" : ""}</span></div>
+    <div class="menu-head"><strong data-menu-name>${esc(displayName(S.profile))}</strong><span>${isAdmin() ? "Admin" : "Member"} · Team ${TEAM_NAME}</span></div>
+    <button class="menu-item" data-menu="profile">${ICON.user(16)}<span>Profile</span></button>
     <button class="menu-item" data-menu="theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(16) : ICON.moon(16)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
     ${isDemo() && isAdmin() ? `<button class="menu-item" data-menu="viewas">${ICON.eye(16)}<span>${S.viewAsId ? "Exit member view" : "View as member"}</span></button>` : ""}
     <button class="menu-item danger" data-menu="signout">${ICON.out(16)}<span>Sign out</span></button>`;
@@ -583,6 +604,7 @@ function toggleMenu() {
     if (b.dataset.menu === "theme") { toggleTheme(); return; }
     closeMenu();
     if (b.dataset.menu === "viewas") toggleViewAs();
+    if (b.dataset.menu === "profile") openNameModal(S.profile.id);
     if (b.dataset.menu === "signout") { stopLive(); await S.backend.signOut(); }
   });
   setTimeout(() => document.addEventListener("click", outsideMenu), 0);
@@ -625,7 +647,7 @@ async function enterApp() {
   startLive();
   await playIntro({
     el: $("#intro"),
-    firstName: firstName(S.profile.name),
+    firstName: firstName(displayName(S.profile)),
     items,
     onReveal: () => revealDashboard(),
   });
@@ -656,6 +678,7 @@ async function refetch() {
     if (fresh && S.view === "home" && !S.viewAsId) { S.bannerDismissed = false; toast(fresh === 1 ? "An assignment just changed" : `${fresh} assignments just changed`); }
     refreshChrome();
     refreshRegions();
+    syncNameLabels();
   } catch (err) { console.warn("[Torque] refetch failed", err); }
 }
 function startLive() {
@@ -804,17 +827,18 @@ function eventsRegion() {
 }
 function annRegion() {
   if (!S.announcements.length) return `<div class="empty">${ICON.mega(26)}No announcements yet</div>`;
-  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(a.author_name, "avatar-sm")}<strong>${esc(a.author_name || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
+  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm")}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
 }
 function homeHtml() {
   const p = me();
   return `
-    <div class="mobile-greet" data-stagger><h1>${greeting()}, ${esc(firstName(p.name))}</h1><p>${todayLong()}</p></div>
+    <div class="mobile-greet" data-stagger><h1>${greeting()}, ${esc(firstName(displayName(p)))}</h1><p>${todayLong()}</p></div>
+    <div data-region="nameprompt" data-stagger>${namePromptRegion()}</div>
     <div data-region="banner" data-stagger>${bannerRegion()}</div>
     <div class="stats" data-region="stats" data-stagger>${statsRegion()}</div>
     <div class="dash-grid">
       <section class="card" data-stagger>
-        <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(p.name) : "Assigned to you"}</span></div>
+        <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(displayName(p)) : "Assigned to you"}</span></div>
         <div class="card-body" data-region="tasks">${tasksRegion()}</div>
       </section>
       <div class="dash-side">
@@ -823,7 +847,27 @@ function homeHtml() {
       </div>
     </div>`;
 }
-const REGIONS = { tasks: tasksRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion };
+const namePromptKey = () => "torque-name-prompt-done:" + (S.profile?.id || "");
+function namePromptDone() { try { return localStorage.getItem(namePromptKey()) === "1"; } catch (_) { return false; } }
+function markNamePromptDone() { try { localStorage.setItem(namePromptKey(), "1"); } catch (_) {} }
+function namePromptRegion() {
+  if (S.viewAsId || !nameLooksAuto(S.profile) || namePromptDone()) return "";
+  return `<div class="name-prompt">
+    <span class="np-icon">${ICON.user(17)}</span>
+    <div class="np-text"><strong>Add your name</strong><span>Your teammates see “${esc(displayName(S.profile))}” right now. Set the name you'd like them to see.</span></div>
+    <div class="np-actions"><button class="btn btn-sm btn-primary" data-np-set>Set name</button><button class="icon-btn" data-np-dismiss aria-label="Dismiss">${ICON.x(16)}</button></div>
+  </div>`;
+}
+function dismissNamePrompt() {
+  markNamePromptDone();
+  const el = $(".name-prompt");
+  if (!el) return;
+  if (reduced()) { el.remove(); return; }
+  const h = el.offsetHeight;
+  const a = el.animate([{ opacity: 1, transform: "none", height: h + "px" }, { opacity: 0, transform: "translateY(-6px)", height: h + "px" }], { duration: 200, easing: "ease-in", fill: "forwards" });
+  a.onfinish = () => el.remove();
+}
+const REGIONS = { nameprompt: namePromptRegion, tasks: tasksRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion };
 
 function placeSeg(card, animate = true) {
   const seg = $("[data-seg]", card);
@@ -942,6 +986,8 @@ function onHomeClick(e) {
   if (segBtn) { setStatus(segBtn.closest(".task"), segBtn.dataset.status, segBtn); return true; }
   const tog = e.target.closest("[data-toggle]");
   if (tog) { toggleTask(tog.closest(".task")); return true; }
+  if (e.target.closest("[data-np-set]")) { openNameModal(S.profile.id); return true; }
+  if (e.target.closest("[data-np-dismiss]")) { dismissNamePrompt(); return true; }
   if (e.target.closest("[data-dismiss-banner]")) {
     S.bannerDismissed = true;
     const b = $(".banner");
@@ -986,7 +1032,7 @@ function calcHtml() {
 }
 
 /* ---------------- Team (admin) ---------------- */
-const approvedPeople = () => S.profiles.filter((p) => p.status === "approved").sort((a, b) => (a.role === "admin") - (b.role === "admin") || a.name.localeCompare(b.name));
+const approvedPeople = () => S.profiles.filter((p) => p.status === "approved").sort((a, b) => (a.role === "admin") - (b.role === "admin") || displayName(a).localeCompare(displayName(b)));
 function taskFormHtml(t = {}, withStatus = false) {
   const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(label)}</option>`;
   return `
@@ -995,7 +1041,7 @@ function taskFormHtml(t = {}, withStatus = false) {
       <label class="field span-2"><span>Description</span><textarea class="textarea" name="description" placeholder="Details, steps, links…">${esc(t.description || "")}</textarea></label>
       <label class="field"><span>Assign to</span><select class="select" name="assignee_id" required>
         <option value="" disabled ${t.assignee_id ? "" : "selected"}>Choose a member</option>
-        ${approvedPeople().map((p) => opt(p.id, p.name + (p.role === "admin" ? " (you)" : ""), p.id === t.assignee_id)).join("")}
+        ${approvedPeople().map((p) => opt(p.id, displayName(p) + (p.id === S.profile.id ? " (you)" : ""), p.id === t.assignee_id)).join("")}
       </select></label>
       <label class="field"><span>Due date</span><input class="input" type="date" name="due_date" value="${esc(t.due_date || "")}"></label>
       <label class="field"><span>Priority</span><select class="select" name="priority">${["low", "normal", "high"].map((p) => opt(p, PRIORITY_LABEL[p], (t.priority || "normal") === p)).join("")}</select></label>
@@ -1021,20 +1067,22 @@ function requestsRegion() {
   const pend = S.profiles.filter((p) => p.status === "pending");
   if (!pend.length) return `<div class="empty">${ICON.check(26)}No pending requests</div>`;
   return pend.map((p) => `
-    <div class="person" data-pid="${esc(p.id)}">${avatar(p.name)}
-      <div class="person-info"><strong>${esc(p.name)}</strong><span>${esc(p.email || "")} · requested ${timeAgo(p.created_at)}</span></div>
+    <div class="person" data-pid="${esc(p.id)}">${avatar(displayName(p))}
+      <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span>Requested ${timeAgo(p.created_at)}</span></div>
       <div class="actions"><button class="btn btn-sm btn-ghost btn-danger" data-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" data-approve="${esc(p.id)}">Approve</button></div>
     </div>`).join("");
 }
 function membersRegion() {
-  const people = S.profiles.filter((p) => p.status !== "pending").sort((a, b) => (b.role === "admin") - (a.role === "admin") || (a.status === "denied") - (b.status === "denied") || a.name.localeCompare(b.name));
+  const people = S.profiles.filter((p) => p.status !== "pending").sort((a, b) => (b.role === "admin") - (a.role === "admin") || (a.status === "denied") - (b.status === "denied") || displayName(a).localeCompare(displayName(b)));
   if (!people.length) return `<div class="empty">No members yet</div>`;
   return people.map((p) => {
     const open = S.tasks.filter((t) => t.assignee_id === p.id && t.status !== "done").length;
     const right = p.role === "admin" ? `<span class="chip" style="color:var(--accent);background:var(--accent-soft);border-color:transparent">Admin</span>`
       : p.status === "denied" ? `<span class="chip status-chip status-denied">Revoked</span><button class="btn btn-sm" data-approve="${esc(p.id)}">Restore</button>`
       : `<button class="btn btn-sm btn-ghost btn-danger" data-revoke="${esc(p.id)}">Revoke</button>`;
-    return `<div class="person">${avatar(p.name)}<div class="person-info"><strong>${esc(p.name)}</strong><span>${esc(p.email || "")} · ${open} open task${open === 1 ? "" : "s"}${p.last_seen_at ? " · seen " + timeAgo(p.last_seen_at) : ""}</span></div><div class="actions" style="align-items:center">${right}</div></div>`;
+    const you = p.id === S.profile.id ? ` <span class="you-tag">you</span>` : "";
+    const rename = `<button class="icon-btn rename-btn" data-rename="${esc(p.id)}" aria-label="Rename ${esc(displayName(p))}" title="Edit name">${ICON.edit(15)}</button>`;
+    return `<div class="person" data-pid="${esc(p.id)}">${avatar(displayName(p))}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${you}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · ${open} open task${open === 1 ? "" : "s"}${p.last_seen_at ? " · seen " + timeAgo(p.last_seen_at) : ""}</span></div><div class="actions" style="align-items:center">${rename}${right}</div></div>`;
   }).join("");
 }
 function allTasksRegion() {
@@ -1059,7 +1107,7 @@ function allTasksRegion() {
 }
 function annAdminRegion() {
   if (!S.announcements.length) return `<div class="empty" style="padding:12px">No announcements yet</div>`;
-  return S.announcements.slice(0, 5).map((a) => `<div class="ann"><div class="ann-head"><strong>${esc(a.author_name || "Admin")}</strong><span>${timeAgo(a.created_at)}</span><button class="icon-btn" data-del-ann="${esc(a.id)}" aria-label="Delete announcement">${ICON.trash(14)}</button></div><p>${esc(a.text)}</p></div>`).join("");
+  return S.announcements.slice(0, 5).map((a) => `<div class="ann"><div class="ann-head"><strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span><button class="icon-btn" data-del-ann="${esc(a.id)}" aria-label="Delete announcement">${ICON.trash(14)}</button></div><p>${esc(a.text)}</p></div>`).join("");
 }
 function eventsAdminRegion() {
   const list = S.events.slice().sort((a, b) => a.event_date.localeCompare(b.event_date));
@@ -1109,7 +1157,7 @@ function teamHtml() {
       <section class="card span-2" data-stagger>
         <div class="card-head">${ICON.list(16)}<h2>All tasks</h2>
           <div class="right filters">
-            <select class="select" data-filter="member"><option value="">All members</option>${approvedPeople().map((p) => `<option value="${esc(p.id)}" ${S.teamFilter.member === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+            <select class="select" data-filter="member"><option value="">All members</option>${approvedPeople().map((p) => `<option value="${esc(p.id)}" ${S.teamFilter.member === p.id ? "selected" : ""}>${esc(displayName(p))}</option>`).join("")}</select>
             <select class="select" data-filter="status"><option value="">Any status</option>${["todo", "in_progress", "done"].map((s) => `<option value="${s}" ${S.teamFilter.status === s ? "selected" : ""}>${STATUS_LABEL[s]}</option>`).join("")}</select>
           </div>
         </div>
@@ -1132,6 +1180,8 @@ async function onContentClick(e) {
   if (S.view !== "team") return;
   const b = S.backend;
   const t = e.target;
+  const rn = t.closest("[data-rename]");
+  if (rn) return openNameModal(rn.dataset.rename);
   const approve = t.closest("[data-approve]");
   if (approve) {
     const p = S.profiles.find((x) => x.id === approve.dataset.approve);
@@ -1139,7 +1189,7 @@ async function onContentClick(e) {
     try {
       await b.setProfileStatus(p.id, "approved");
       p.status = "approved";
-      toast(`Approved ${firstName(p.name)}`);
+      toast(`Approved ${firstName(displayName(p))}`);
       animateOut(approve.closest(".person"), afterDataChange);
     } catch (err) { setBusy(approve, false); toast(err.message, "err"); }
     return;
@@ -1147,16 +1197,16 @@ async function onContentClick(e) {
   const deny = t.closest("[data-deny]");
   if (deny) {
     const p = S.profiles.find((x) => x.id === deny.dataset.deny);
-    if (!(await confirmDialog("Deny request?", `${p.name} won't be able to see team tasks. You can restore access later from Members.`, "Deny", true))) return;
-    try { await b.setProfileStatus(p.id, "denied"); p.status = "denied"; toast(`Denied ${firstName(p.name)}`); animateOut(deny.closest(".person"), afterDataChange); }
+    if (!(await confirmDialog("Deny request?", `${displayName(p)} won't be able to see team tasks. You can restore access later from Members.`, "Deny", true))) return;
+    try { await b.setProfileStatus(p.id, "denied"); p.status = "denied"; toast(`Denied ${firstName(displayName(p))}`); animateOut(deny.closest(".person"), afterDataChange); }
     catch (err) { toast(err.message, "err"); }
     return;
   }
   const revoke = t.closest("[data-revoke]");
   if (revoke) {
     const p = S.profiles.find((x) => x.id === revoke.dataset.revoke);
-    if (!(await confirmDialog(`Revoke ${firstName(p.name)}'s access?`, "They'll be signed out of the team view and won't see tasks until you restore them. Their tasks stay in the list.", "Revoke", true))) return;
-    try { await b.setProfileStatus(p.id, "denied"); p.status = "denied"; toast(`Revoked ${firstName(p.name)}`); afterDataChange(); }
+    if (!(await confirmDialog(`Revoke ${firstName(displayName(p))}'s access?`, "They'll be signed out of the team view and won't see tasks until you restore them. Their tasks stay in the list.", "Revoke", true))) return;
+    try { await b.setProfileStatus(p.id, "denied"); p.status = "denied"; toast(`Revoked ${firstName(displayName(p))}`); afterDataChange(); }
     catch (err) { toast(err.message, "err"); }
     return;
   }
@@ -1219,7 +1269,7 @@ async function onContentSubmit(e) {
       const text = f.text.value.trim();
       if (!text) return;
       setBusy(btn, true, "Posting…");
-      const row = await S.backend.postAnnouncement(text, S.profile.name);
+      const row = await S.backend.postAnnouncement(text, displayName(S.profile));
       if (row) S.announcements.unshift(row);
       toast("Announcement posted");
       f.reset();
@@ -1238,6 +1288,77 @@ async function onContentSubmit(e) {
     if (errEl) errEl.textContent = err.message; else toast(err.message, "err");
   } finally { setBusy(btn, false); }
 }
+/* ---------------- Display names ---------------- */
+function syncNameLabels() {
+  for (const p of S.profiles) {
+    const label = displayName(p);
+    $$(`option[value="${CSS.escape(p.id)}"]`).forEach((o) => {
+      o.textContent = o.closest("[data-filter]") ? label : label + (p.id === S.profile.id ? " (you)" : "");
+    });
+  }
+}
+function applyNameChange(id) {
+  refreshChrome();
+  refreshRegions();
+  syncNameLabels();
+  const mg = $(".mobile-greet h1");
+  if (mg) mg.textContent = `${greeting()}, ${firstName(displayName(me()))}`;
+  $$(`[data-pname="${CSS.escape(id)}"]`).forEach((el) => {
+    if (!reduced()) el.animate([{ color: "var(--accent)" }, { color: "inherit" }], { duration: 1100, easing: "ease-out" });
+  });
+}
+function openNameModal(id) {
+  const p = S.profiles.find((x) => x.id === id) || (S.profile && S.profile.id === id ? S.profile : null);
+  if (!p) return;
+  const self = p.id === S.profile.id;
+  if (!self && !isAdmin()) return;
+  const current = nameLooksAuto(p) ? "" : displayName(p);
+  const title = self ? "Your profile" : `Rename ${firstName(displayName(p))}`;
+  openModal(title, `
+    <form class="inline-form" data-name-form novalidate>
+      <div class="profile-head">${avatar(displayName(p), "avatar-lg")}<div><strong data-preview-name>${esc(displayName(p))}</strong><span>${self ? "This is how your team sees you" : "Shown to everyone on the team"}</span></div></div>
+      <label class="field"><span class="field-row"><span>Display name</span><span class="count-hint" data-count>${current.length}/40</span></span>
+        <input class="input" name="display_name" maxlength="40" autocomplete="name" placeholder="e.g. Jordan Lee" value="${esc(current)}" required></label>
+      <div class="form-error" data-err></div>
+      <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">Save name</button></div>
+    </form>`, (m, close) => {
+    const f = $("form", m);
+    const input = f.display_name;
+    const prev = $("[data-preview-name]", m);
+    input.addEventListener("input", () => {
+      const v = input.value.trim();
+      $("[data-count]", m).textContent = `${input.value.length}/40`;
+      prev.textContent = v || displayName(p);
+      $(".avatar", m).textContent = initials(v || displayName(p));
+      $("[data-err]", f).textContent = "";
+    });
+    setTimeout(() => { input.focus(); input.select(); }, 60);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("[data-err]", f);
+      const name = input.value.trim().replace(/\s+/g, " ");
+      if (!name) { errEl.textContent = "Enter a name."; input.focus(); return; }
+      if (name.length > 40) { errEl.textContent = "Keep it to 40 characters or fewer."; return; }
+      const btn = $('button[type="submit"]', f);
+      if (name === String(p.name || "").trim()) { close(); return; }
+      setBusy(btn, true, "Saving…");
+      try {
+        const row = await S.backend.updateProfileName(p.id, name);
+        const newName = (row && row.name) || name;
+        const inList = S.profiles.find((x) => x.id === p.id);
+        if (inList) inList.name = newName;
+        if (self) { S.profile.name = newName; markNamePromptDone(); }
+        close();
+        applyNameChange(p.id);
+        toast("Name updated");
+      } catch (err) {
+        setBusy(btn, false);
+        errEl.textContent = err.message || "Couldn't save the name.";
+      }
+    });
+  });
+}
+
 function openEditTask(id) {
   const t = S.tasks.find((x) => x.id === id);
   if (!t) return;
@@ -1263,7 +1384,7 @@ function openEditTask(id) {
 
 
 window.addEventListener("resize", () => {
-  $$(".tabs, [data-seg]").forEach((el) => moveIndicator(el, el.matches("[data-seg]") ? ".seg-ind" : ".tab-ind", false));
+  $$(".tabs, [data-seg], [data-units]").forEach((el) => moveIndicator(el, el.matches("[data-seg], [data-units]") ? ".seg-ind" : ".tab-ind", false));
 });
 
 boot().catch((err) => {
