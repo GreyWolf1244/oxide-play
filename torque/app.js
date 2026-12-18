@@ -1,7 +1,7 @@
 // Torque — UI
 import { createBackend, localDateStr } from "./data.js";
 import { playIntro, prefersReducedMotion } from "./intro.js";
-import { mountCalculator, moveIndicator } from "./calc.js";
+import { mountCalculator, moveIndicator, gearRatio, fmtNum } from "./calc.js";
 import { ADMIN_EMAIL, TEAM_NAME } from "./config.js";
 
 /* ==========================================================
@@ -31,11 +31,15 @@ const ICON = {
   user: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>', s),
   eye: (s) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
   google: () => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
+  chevL: (s) => svg('<path d="m15 18-6-6 6-6"/>', s),
+  chevR: (s) => svg('<path d="m9 18 6-6-6-6"/>', s),
+  arrowR: (s) => svg('<path d="M5 12h14M13 6l6 6-6 6"/>', s),
+  tasks: (s) => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12 2.5 2.5L16 9"/>', s),
   spinner: (s = 16) => `<svg class="spin" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>`,
 };
 // Gear-inspired logo mark: an 8-tooth gear with a hub.
-const LOGO_MARK = (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.6 2h2.8l.5 2.4a7.8 7.8 0 0 1 1.9.8l2-1.4 2 2-1.4 2c.3.6.6 1.2.8 1.9l2.4.5v2.8l-2.4.5a7.8 7.8 0 0 1-.8 1.9l1.4 2-2 2-2-1.4c-.6.3-1.2.6-1.9.8l-.5 2.4h-2.8l-.5-2.4a7.8 7.8 0 0 1-1.9-.8l-2 1.4-2-2 1.4-2a7.8 7.8 0 0 1-.8-1.9L2 13.4v-2.8l2.4-.5c.2-.7.5-1.3.8-1.9l-1.4-2 2-2 2 1.4c.6-.3 1.2-.6 1.9-.8z"/><circle cx="12" cy="12" r="3.4" fill="var(--accent)"/><path fill="none" stroke="var(--accent)" stroke-width="1.6" d="M12 12l3-3" opacity=".0"/></svg>`;
-const logoHtml = (team = true) => `<span class="logo"><span class="logo-mark">${LOGO_MARK(18)}</span><span><span class="logo-word">Torque</span>${team ? `<span class="logo-team" style="display:block;line-height:1.1">Team ${TEAM_NAME}</span>` : ""}</span></span>`;
+const LOGO_MARK = (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.6 2h2.8l.5 2.4a7.8 7.8 0 0 1 1.9.8l2-1.4 2 2-1.4 2c.3.6.6 1.2.8 1.9l2.4.5v2.8l-2.4.5a7.8 7.8 0 0 1-.8 1.9l1.4 2-2 2-2-1.4c-.6.3-1.2.6-1.9.8l-.5 2.4h-2.8l-.5-2.4a7.8 7.8 0 0 1-1.9-.8l-2 1.4-2-2 1.4-2a7.8 7.8 0 0 1-.8-1.9L2 13.4v-2.8l2.4-.5c.2-.7.5-1.3.8-1.9l-1.4-2 2-2 2 1.4c.6-.3 1.2-.6 1.9-.8z"/><circle cx="12" cy="12" r="3.4" fill="var(--logo-hub, var(--accent))"/><path fill="none" stroke="var(--accent)" stroke-width="1.6" d="M12 12l3-3" opacity=".0"/></svg>`;
+const logoHtml = (team = true) => `<span class="logo"><span class="logo-mark">${LOGO_MARK(22)}</span><span class="logo-text"><span class="logo-word">Torque</span>${team ? `<span class="logo-team">SYS · TEAM ${TEAM_NAME}</span>` : ""}</span></span>`;
 
 /* ==========================================================
    Utilities
@@ -120,7 +124,7 @@ function setTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   try { localStorage.setItem("torque-theme", t); } catch (_) {}
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = t === "dark" ? "#0b0c0f" : "#f6f7f9";
+  if (meta) meta.content = t === "dark" ? "#0a0f1f" : "#eef2f8";
   $$("[data-theme-icon]").forEach((el) => (el.innerHTML = t === "dark" ? ICON.sun(17) : ICON.moon(17)));
   $$("[data-theme-label]").forEach((el) => (el.textContent = t === "dark" ? "Light mode" : "Dark mode"));
 }
@@ -213,7 +217,12 @@ const S = {
   unsub: null,
   pollTimer: null,
   authTab: "signin",
+  mini: { drv: 36, dvn: 60, cart: 600 },
+  calcTab: null,
 };
+// Welcome-plate carousel state (Progress / Quick complete).
+const CAR = { idx: 0, timer: null, interacted: false, busy: false };
+function stopCarousel() { if (CAR.timer) { clearInterval(CAR.timer); CAR.timer = null; } }
 const root = () => $("#root");
 const isDemo = () => S.backend && S.backend.mode === "demo";
 const isAdmin = () => S.profile && S.profile.role === "admin" && S.profile.status === "approved";
@@ -228,6 +237,7 @@ function stopLive() {
   if (S.unsub) { S.unsub(); S.unsub = null; }
   if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; }
   if (S.calc) { S.calc.destroy(); S.calc = null; }
+  stopCarousel();
 }
 
 /* ==========================================================
@@ -503,63 +513,80 @@ function navItems() {
   const open = myTasks().filter((t) => t.status !== "done").length;
   const pending = S.profiles.filter((p) => p.status === "pending").length;
   const items = [
-    { id: "home", label: "Home", icon: ICON.home, count: open },
+    { id: "home", label: "Home", icon: ICON.home },
+    { id: "tasks", label: "Tasks", icon: ICON.tasks, count: open },
     { id: "calc", label: "Calculator", icon: ICON.calc },
+    { id: "events", label: "Events", icon: ICON.cal },
   ];
   if (adminView()) items.push({ id: "team", label: "Team", icon: ICON.team, count: pending, alert: pending > 0 });
   return items;
 }
-function sidebarHtml() {
-  const demoMember = S.profiles.find((p) => p.role === "member" && p.status === "approved");
-  return `
-    ${logoHtml(true)}
-    <div class="nav-section">Workspace</div>
-    ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count">${n.count}</span>` : ""}</button>`).join("")}
-    <div class="sidebar-foot">
-      ${isDemo() && isAdmin() && demoMember ? `<div class="view-as"><span>${ICON.eye(15)}</span><span style="flex:1">View as member</span><button class="btn btn-sm ${S.viewAsId ? "btn-primary" : ""}" data-view-as>${S.viewAsId ? "On" : "Off"}</button></div>` : ""}
-      <button class="nav-item" data-theme-toggle><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
-    </div>`;
+function dockHtml() {
+  return `<span class="dock-ind" aria-hidden="true"></span>` + navItems().map((n) => `<button class="dock-btn ${S.view === n.id ? "on" : ""}" data-nav="${n.id}" aria-label="${n.label}" ${S.view === n.id ? 'aria-current="page"' : ""}>${n.icon(21)}<span class="dock-label">${n.label}</span>${n.alert ? `<span class="dock-badge">${n.count}</span>` : ""}<span class="dock-tip" aria-hidden="true">${n.label}</span></button>`).join("");
 }
-function tabbarHtml() {
-  return navItems().map((n) => `<button class="${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(22)}<span>${n.label}</span>${n.alert ? `<span class="tb-badge">${n.count}</span>` : ""}</button>`).join("");
+function placeDock(animate) {
+  const d = $("[data-dock]");
+  if (d) moveIndicator(d, ".dock-ind", animate && !reduced());
 }
+function notifCount() {
+  const changes = S.viewAsId ? 0 : S.changes.size;
+  const pend = adminView() ? S.profiles.filter((p) => p.status === "pending").length : 0;
+  return changes + pend;
+}
+const PAGE_META = {
+  tasks: ["// TASKS", "My tasks", "Everything assigned to you, grouped by when it's due"],
+  calc: ["// CALC", "Calculator", "Quick math and robotics helpers"],
+  team: ["// TEAM", "Team", `Manage members and assignments for ${TEAM_NAME}`],
+  events: ["// EVENTS", "Events & announcements", "What's coming up for the team"],
+};
 function topbarHtml() {
   const p = me();
-  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team" };
-  const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}` };
+  const n = notifCount();
   return `
-    <span class="mobile-logo">${logoHtml(false)}</span>
-    <div class="greet"><h1>${titles[S.view]}</h1><p>${subs[S.view]}</p></div>
+    <div class="brand">${logoHtml(true)}</div>
     <div class="topbar-right">
-      ${S.viewAsId ? `<span class="chip" style="color:var(--accent);background:var(--accent-soft);border-color:transparent">${ICON.eye(13)} Viewing as ${esc(firstName(displayName(p)))}</span>` : ""}
+      ${S.viewAsId ? `<span class="chip viewing-chip" title="Viewing as ${esc(firstName(displayName(p)))}">${ICON.eye(13)}<span class="vc-label"> Viewing as ${esc(firstName(displayName(p)))}</span></span>` : ""}
       ${demoPill()}
-      <div class="menu-wrap">
-        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu" style="border:0;background:none">${avatar(displayName(S.profile))}</button>
+      <button class="icon-btn glass-btn" data-theme-toggle aria-label="Toggle theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span></button>
+      <div class="menu-wrap" data-bell-wrap>
+        <button class="icon-btn glass-btn bell-btn" data-bell aria-haspopup="menu" aria-label="Notifications${n ? ` (${n})` : ""}">${ICON.bell(18)}${n ? `<span class="bell-dot"></span>` : ""}</button>
+      </div>
+      <div class="menu-wrap" data-avatar-wrap>
+        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu">${avatar(displayName(S.profile))}<span class="avatar-status"></span></button>
       </div>
     </div>`;
 }
 function renderShell() {
   root().innerHTML = `
     <div class="shell">
-      <aside class="sidebar" data-sidebar>${sidebarHtml()}</aside>
-      <div class="main">
-        <header class="topbar" data-topbar>${topbarHtml()}</header>
-        <main class="content" data-content></main>
-      </div>
+      <header class="topbar" data-topbar>${topbarHtml()}</header>
+      <main class="content" data-content></main>
     </div>
-    <nav class="tabbar" data-tabbar aria-label="Main">${tabbarHtml()}</nav>`;
+    <nav class="dock" data-dock aria-label="Main">${dockHtml()}</nav>`;
   bindChrome();
+  requestAnimationFrame(() => placeDock(false));
   // Delegated handlers live on the content element, which is rebuilt with the shell.
   const content = $("[data-content]");
   content.addEventListener("click", onContentClick);
   content.addEventListener("change", onContentChange);
+  content.addEventListener("input", onContentInput);
   content.addEventListener("submit", onContentSubmit);
 }
 function refreshChrome() {
-  const sb = $("[data-sidebar]"), tb = $("[data-topbar]"), tab = $("[data-tabbar]");
-  if (sb) sb.innerHTML = sidebarHtml();
+  const tb = $("[data-topbar]");
   if (tb) tb.innerHTML = topbarHtml();
-  if (tab) tab.innerHTML = tabbarHtml();
+  refreshDock();
+}
+// Rebuild the dock but glide the indicator from where it was.
+function refreshDock() {
+  const d = $("[data-dock]");
+  if (!d) return;
+  const old = $(".dock-ind", d);
+  const prev = old ? { w: old.style.width, t: old.style.transform } : null;
+  d.innerHTML = dockHtml();
+  const ind = $(".dock-ind", d);
+  if (prev && prev.w) { ind.style.transition = "none"; ind.style.width = prev.w; ind.style.transform = prev.t; void ind.offsetWidth; ind.style.transition = ""; }
+  placeDock(!!(prev && prev.w));
 }
 let chromeBound = false;
 function bindChrome() {
@@ -577,27 +604,36 @@ function toggleViewAs() {
   toast(S.viewAsId ? `Viewing as ${firstName(displayName(m))}` : "Back to admin view");
 }
 function onChromeClick(e) {
-  if (!e.target.closest(".shell, .tabbar")) return; // auth/status screens bind their own handlers
+  if (!e.target.closest(".shell, .dock")) return; // auth/status screens bind their own handlers
+  if (e.target.closest(".menu")) return;
   const nav = e.target.closest("[data-nav]");
   if (nav) return switchView(nav.dataset.nav);
   if (e.target.closest("[data-theme-toggle]")) return toggleTheme();
   if (e.target.closest("[data-avatar]")) return toggleMenu();
+  if (e.target.closest("[data-bell]")) return toggleBell();
   if (e.target.closest("[data-view-as]")) return toggleViewAs();
 }
-function toggleMenu() {
-  const wrap = $(".menu-wrap");
-  const existing = $(".menu", wrap);
-  if (existing) return closeMenu();
+function openMenuEl(wrap, html, origin = "top right") {
   const el = document.createElement("div");
   el.className = "menu"; el.setAttribute("role", "menu");
-  el.innerHTML = `
+  el.style.transformOrigin = origin;
+  el.innerHTML = html;
+  wrap.appendChild(el);
+  el.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(-6px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: EASE });
+  setTimeout(() => document.addEventListener("click", outsideMenu), 0);
+  return el;
+}
+function toggleMenu() {
+  const wrap = $("[data-avatar-wrap]");
+  const existing = $(".menu", wrap);
+  closeMenu();
+  if (existing) return;
+  const el = openMenuEl(wrap, `
     <div class="menu-head"><strong data-menu-name>${esc(displayName(S.profile))}</strong><span>${isAdmin() ? "Admin" : "Member"} · Team ${TEAM_NAME}</span></div>
     <button class="menu-item" data-menu="profile">${ICON.user(16)}<span>Profile</span></button>
     <button class="menu-item" data-menu="theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(16) : ICON.moon(16)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
-    ${isDemo() && isAdmin() ? `<button class="menu-item" data-menu="viewas">${ICON.eye(16)}<span>${S.viewAsId ? "Exit member view" : "View as member"}</span></button>` : ""}
-    <button class="menu-item danger" data-menu="signout">${ICON.out(16)}<span>Sign out</span></button>`;
-  wrap.appendChild(el);
-  el.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(-6px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: EASE });
+    ${isDemo() && isAdmin() ? `<button class="menu-item" data-menu="viewas" data-view-as-menu>${ICON.eye(16)}<span>${S.viewAsId ? "Exit member view" : "View as member"}</span></button>` : ""}
+    <button class="menu-item danger" data-menu="signout">${ICON.out(16)}<span>Sign out</span></button>`);
   el.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-menu]"); if (!b) return;
     e.stopPropagation();
@@ -607,14 +643,37 @@ function toggleMenu() {
     if (b.dataset.menu === "profile") openNameModal(S.profile.id);
     if (b.dataset.menu === "signout") { stopLive(); await S.backend.signOut(); }
   });
-  setTimeout(() => document.addEventListener("click", outsideMenu), 0);
+}
+function toggleBell() {
+  const wrap = $("[data-bell-wrap]");
+  const existing = $(".menu", wrap);
+  closeMenu();
+  if (existing) return;
+  const changes = S.viewAsId ? [] : [...S.changes.entries()].map(([id, kind]) => ({ t: S.tasks.find((x) => x.id === id), kind })).filter((x) => x.t);
+  const pend = adminView() ? S.profiles.filter((p) => p.status === "pending") : [];
+  const rows = [
+    ...pend.map((p) => `<button class="menu-item notif" data-notif-go="team"><span class="badge badge-updated">Request</span><span class="notif-t">${esc(displayName(p))} wants to join</span><span class="mono notif-time">${timeAgo(p.created_at)}</span></button>`),
+    ...changes.map(({ t, kind }) => `<button class="menu-item notif" data-notif-go="tasks"><span class="badge badge-${kind}">${kind === "new" ? "New" : "Updated"}</span><span class="notif-t">${esc(t.title)}</span><span class="mono notif-time">${timeAgo(kind === "new" ? t.created_at : t.edited_at)}</span></button>`),
+  ];
+  const el = openMenuEl(wrap, `
+    <div class="menu-head"><strong>Notifications</strong><span class="mono">${rows.length ? `${rows.length} since your last visit` : "All quiet"}</span></div>
+    ${rows.length ? rows.join("") : `<div class="empty" style="padding:14px 10px">${ICON.check(22)}Nothing new</div>`}
+    ${changes.length ? `<button class="menu-item" data-notif-clear>${ICON.check(15, 2.2)}<span>Mark changes as seen</span></button>` : ""}`);
+  el.classList.add("notif-menu");
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const go = e.target.closest("[data-notif-go]");
+    if (go) { closeMenu(); switchView(go.dataset.notifGo); return; }
+    if (e.target.closest("[data-notif-clear]")) { S.changes = new Map(); S.bannerDismissed = true; closeMenu(); refreshChrome(); refreshRegions(); }
+  });
 }
 function outsideMenu(e) { if (!e.target.closest(".menu-wrap")) closeMenu(); }
 function closeMenu() {
   document.removeEventListener("click", outsideMenu);
-  const m = $(".menu"); if (!m) return;
-  const a = m.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px) scale(.98)" }], { duration: 130, fill: "forwards" });
-  a.onfinish = () => m.remove();
+  $$(".menu").forEach((m) => {
+    const a = m.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px) scale(.98)" }], { duration: 130, fill: "forwards" });
+    a.onfinish = () => m.remove();
+  });
 }
 
 /* ==========================================================
@@ -645,21 +704,49 @@ async function enterApp() {
       ];
   S.backend.touchLastSeen().catch((e) => console.warn("last_seen_at update failed", e));
   startLive();
+  // The greeting text glides into the welcome plate's heading at the end of the intro.
+  const greetEl = () => $("[data-greet]");
   await playIntro({
     el: $("#intro"),
     firstName: firstName(displayName(S.profile)),
     items,
-    onReveal: () => revealDashboard(),
+    target: () => { const g = greetEl(); return g && g.getClientRects().length ? g : null; },
+    onReveal: (gliding) => revealDashboard(gliding),
+    onLand: () => {
+      const g = greetEl(); if (!g) return;
+      g.style.opacity = "";
+      if (!reduced()) g.animate([{ opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0)" }], { duration: 320, easing: "ease-out" });
+    },
   });
+  if (S.view === "home") startCarousel();
 }
-function revealDashboard() {
+function revealDashboard(gliding) {
   const content = $("[data-content]");
-  const sidebarEls = $$("[data-sidebar] > *");
-  fadeUp([$("[data-topbar]")], 0, 0);
-  fadeUp(sidebarEls, 40, 30);
-  fadeUp($$("[data-stagger]", content), 120, 70);
-  const tb = $("[data-tabbar]");
-  if (tb && !reduced()) tb.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 520, delay: 200, easing: EASE, fill: "backwards" });
+  const g = $("[data-greet]");
+  if (gliding && g) g.style.opacity = "0";
+  if (reduced()) { fadeUp([$("[data-topbar]"), ...$$("[data-stagger]", content), $("[data-dock]")], 0, 0); return; }
+  $("[data-topbar]").animate([{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { duration: 600, delay: 120, easing: EASE, fill: "backwards" });
+  const dock = $("[data-dock]");
+  if (dock) dock.animate([{ opacity: 0, transform: "translateY(40px)" }, { opacity: 1, transform: "none" }], { duration: 640, delay: 380, easing: EASE, fill: "backwards" });
+  // Panels drift in around the welcome plate, nearest first.
+  const plate = $(".p-welcome", content);
+  const pr = plate ? plate.getBoundingClientRect() : null;
+  const cx = pr ? pr.left + pr.width / 2 : innerWidth / 2, cy = pr ? pr.top + pr.height / 2 : innerHeight / 3;
+  $$("[data-stagger]", content).forEach((el, i) => {
+    const r = el.getBoundingClientRect();
+    if (el === plate) {
+      el.animate([{ opacity: 0, transform: "scale(.975)" }, { opacity: 1, transform: "none" }], { duration: 700, easing: EASE, fill: "backwards" });
+      return;
+    }
+    const dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+    const len = Math.hypot(dx, dy) || 1;
+    const ox = (dx / len) * 34, oy = (dy / len) * 26;
+    const delay = pr ? 140 + Math.min(520, len * 0.45) : 80 + i * 70;
+    el.animate([
+      { opacity: 0, transform: `translate(${ox}px, ${oy}px) scale(.965)`, filter: "blur(6px)" },
+      { opacity: 1, transform: "none", filter: "blur(0)" },
+    ], { duration: 820, delay, easing: EASE, fill: "backwards" });
+  });
 }
 
 let refetchQueued = null;
@@ -696,29 +783,43 @@ function switchView(v) {
   if (v === "team" && !adminView()) return;
   closeMenu();
   const content = $("[data-content]");
+  // Move the dock indicator right away so it feels instant.
+  const d = $("[data-dock]");
+  if (d) { $$(".dock-btn", d).forEach((b) => b.classList.toggle("on", b.dataset.nav === v)); placeDock(true); }
   const go = () => { S.view = v; refreshChrome(); renderView(true); window.scrollTo({ top: 0 }); };
   if (reduced() || !content) return go();
   const a = content.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(6px)" }], { duration: 120, easing: "ease-in", fill: "forwards" });
   a.onfinish = () => { a.cancel(); go(); };
 }
+function pageHead(v) {
+  const [eyebrow, title, sub] = PAGE_META[v];
+  return `<div class="page-head" data-stagger><span class="eyebrow">${eyebrow}</span><h1>${title}</h1><p>${sub}</p></div>`;
+}
 function renderView(animate) {
   const content = $("[data-content]");
   if (!content) return;
   if (S.calc) { S.calc.destroy(); S.calc = null; }
+  stopCarousel();
+  document.body.classList.toggle("is-home", S.view === "home");
+  content.classList.toggle("home-fit", S.view === "home");
   if (S.view === "home") content.innerHTML = homeHtml();
-  else if (S.view === "calc") content.innerHTML = calcHtml();
-  else if (S.view === "team") content.innerHTML = teamHtml();
+  else if (S.view === "tasks") content.innerHTML = pageHead("tasks") + tasksViewHtml();
+  else if (S.view === "calc") content.innerHTML = pageHead("calc") + calcHtml();
+  else if (S.view === "team") content.innerHTML = pageHead("team") + teamHtml();
+  else if (S.view === "events") content.innerHTML = pageHead("events") + eventsViewHtml();
   bindView(content);
   if (animate) {
     if (reduced()) content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
     else fadeUp($$("[data-stagger]", content), 0, 45);
+    if (S.view === "home") startCarousel();
   }
 }
 // Re-render only the list regions, so forms and open cards keep their state.
-function refreshRegions() {
+function refreshRegions(skip = []) {
   const content = $("[data-content]");
   if (!content) return;
   $$("[data-region]", content).forEach((el) => {
+    if (skip.includes(el.dataset.region)) return;
     const fn = REGIONS[el.dataset.region];
     if (fn) el.innerHTML = fn();
   });
@@ -727,10 +828,23 @@ function refreshRegions() {
     const card = $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`, content);
     if (card) { card.classList.add("open"); const d = $(".task-detail", card); d.style.height = "auto"; d.style.opacity = "1"; placeSeg(card, false); }
   }
+  if (S.view === "home") { const pane = $(`[data-slide-pane="${CAR.idx}"]`, content); if (pane && !skip.includes("progress")) drawGauge(false); }
 }
 function bindView(content) {
   if (S.view === "home") bindHome(content);
-  if (S.view === "calc") S.calc = mountCalculator($("[data-calc]", content));
+  if (S.view === "tasks") $$(".task.open", content).forEach((c) => placeSeg(c, false));
+  if (S.view === "calc") {
+    S.calc = mountCalculator($("[data-calc]", content));
+    if (S.calcTab === "robotics") {
+      S.calcTab = null;
+      const set = (k, v) => { const el = $(`[data-r="${k}"]`, content); if (el) el.value = String(v); };
+      set("drv", S.mini.drv); set("dvn", S.mini.dvn); set("cart", S.mini.cart);
+      const tab = $('[data-calc-tabs] [data-tab="robotics"]', content);
+      if (tab) tab.click();
+      const pane = $('[data-pane="robotics"]', content);
+      if (pane) pane.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
   if (S.view === "team") bindTeam(content);
 }
 
@@ -755,21 +869,21 @@ function checkIcon(status) {
   if (status === "in_progress") return `<span class="task-check ip"></span>`;
   return `<span class="task-check"></span>`;
 }
-function taskCardHtml(t) {
+function taskCardHtml(t, compact = false) {
   const due = relDue(t.due_date, t.status === "done");
   const change = !S.viewAsId ? S.changes.get(t.id) : null;
   const open = S.openTaskId === t.id;
   const segIdx = { todo: 0, in_progress: 1, done: 2 }[t.status];
   return `
-  <article class="task ${t.status === "done" ? "is-done" : ""} ${open ? "open" : ""}" data-id="${esc(t.id)}">
+  <article class="task ${compact ? "compact" : ""} ${t.status === "done" ? "is-done" : ""} ${open ? "open" : ""}" data-id="${esc(t.id)}">
     <button class="task-row" data-toggle aria-expanded="${open}">
       <span data-check>${checkIcon(t.status)}</span>
       <span class="task-main">
         <span class="task-title"><span class="t">${esc(t.title)}</span>${change ? `<span class="badge badge-${change}">${change === "new" ? "New" : "Updated"}</span>` : ""}</span>
         <span class="task-meta">
           <span class="dot dot-${esc(t.priority)}" title="${PRIORITY_LABEL[t.priority] || ""} priority"></span>
-          <span class="${due.cls}">${esc(due.text)}</span>
-          <span class="chip">${esc(t.category || "Other")}</span>
+          <span class="chip cat cat-${catKey(t.category)}">${esc(t.category || "Other")}</span>
+          <span class="mono due ${due.cls}">${esc(due.text)}</span>
           ${t.status === "in_progress" ? `<span class="chip status-chip status-in_progress">In progress</span>` : ""}
         </span>
       </span>
@@ -829,22 +943,219 @@ function annRegion() {
   if (!S.announcements.length) return `<div class="empty">${ICON.mega(26)}No announcements yet</div>`;
   return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm")}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
 }
+/* ---- Home bento ---- */
+const unfinished = () => myTasks().filter((t) => t.status !== "done");
+const byDueThenPrio = (a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || prioRank(b) - prioRank(a);
+const byPrioThenDue = (a, b) => prioRank(b) - prioRank(a) || (a.due_date || "9999").localeCompare(b.due_date || "9999");
+function weekRange() {
+  const t = parseDate(localDateStr());
+  const start = new Date(t); start.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+  const end = new Date(start); end.setDate(start.getDate() + 6);
+  return [localDateStr(start), localDateStr(end)];
+}
+function weekStats() {
+  const [a, b] = weekRange();
+  const inWeek = (ds) => ds && ds >= a && ds <= b;
+  const list = myTasks().filter((t) => inWeek(t.due_date) || (t.status === "done" && t.completed_at && inWeek(localDateStr(new Date(t.completed_at)))));
+  const done = list.filter((t) => t.status === "done").length;
+  const overdue = unfinished().filter((t) => daysUntil(t.due_date) !== null && daysUntil(t.due_date) < 0).length;
+  return { total: list.length, done, open: list.length - done, overdue };
+}
+function relShort(ds) {
+  const n = daysUntil(ds);
+  if (n === null) return "no due date";
+  if (n < -1) return `${-n} days ago`;
+  if (n === -1) return "yesterday";
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  if (n < 7) return `in ${n} days`;
+  return parseDate(ds).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function nextUpRegion() {
+  const t = unfinished().sort(byDueThenPrio)[0];
+  if (!t) return `<span class="nu-label">Next up</span><span class="nu-text">Nothing on your plate. Enjoy it.</span>`;
+  const n = daysUntil(t.due_date);
+  const when = n === null ? "no due date" : n < 0 ? `overdue, was due ${relShort(t.due_date)}` : `due ${relShort(t.due_date)}`;
+  return `<span class="nu-label">Next up</span><span class="nu-text"><b>${esc(t.title)}</b> <span class="nu-when ${n !== null && n < 0 ? "due-overdue" : ""}">— ${esc(when)}</span></span>`;
+}
+function homeTasksRegion() {
+  const all = myTasks();
+  if (!all.length) return `<div class="empty">${ICON.check(26)}<div><strong style="color:var(--text)">No tasks yet</strong></div><div>When the admin assigns you something, it'll show up here.</div></div>`;
+  const list = unfinished().sort(byDueThenPrio);
+  if (!list.length) return `<div class="empty">${ICON.check(26)}<div><strong style="color:var(--text)">All caught up</strong></div><div>Every task assigned to you is done.</div></div>`;
+  return `<div class="task-list compact-list">${list.map((t) => taskCardHtml(t, true)).join("")}</div>`;
+}
+function taskCountRegion() { const n = unfinished().length; return `<span class="mono-count">${String(n).padStart(2, "0")} OPEN</span>`; }
+function gaugeHtml(done, total) {
+  const R = 52, C = 2 * Math.PI * R;
+  const ticks = Array.from({ length: 48 }, (_, i) => {
+    const a = (i / 48) * Math.PI * 2 - Math.PI / 2, major = i % 6 === 0;
+    const r1 = 63, r2 = major ? 70 : 67;
+    return `<line x1="${(75 + Math.cos(a) * r1).toFixed(2)}" y1="${(75 + Math.sin(a) * r1).toFixed(2)}" x2="${(75 + Math.cos(a) * r2).toFixed(2)}" y2="${(75 + Math.sin(a) * r2).toFixed(2)}" class="${major ? "tk major" : "tk"}" data-tick="${i}"/>`;
+  }).join("");
+  const frac = total ? done / total : 0;
+  return `<svg class="gauge" viewBox="0 0 150 150" role="img" aria-label="${done} of ${total} done this week">
+    <defs><linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--cyan)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs>
+    <g class="ticks" data-frac="${frac}">${ticks}</g>
+    <circle cx="75" cy="75" r="${R}" class="g-track"/>
+    <circle cx="75" cy="75" r="${R}" class="g-arc" stroke="url(#gaugeGrad)" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(2)}" data-c="${C.toFixed(2)}" data-frac="${frac}" transform="rotate(-90 75 75)"/>
+    <text x="75" y="73" class="g-num" text-anchor="middle">${done}<tspan class="g-den">/${total}</tspan></text>
+    <text x="75" y="93" class="g-sub" text-anchor="middle">THIS WEEK</text>
+  </svg>`;
+}
+function drawGauge(animate = true) {
+  const arc = $(".g-arc"); if (!arc) return;
+  const C = +arc.dataset.c, frac = +arc.dataset.frac;
+  const lit = Math.round(frac * 48);
+  $$(".gauge [data-tick]").forEach((t) => t.classList.toggle("lit", +t.dataset.tick < lit));
+  if (!animate || reduced()) return;
+  arc.animate([{ strokeDashoffset: C }, { strokeDashoffset: C * (1 - frac) }], { duration: 1100, easing: EASE });
+}
+function progressRegion() {
+  const w = weekStats();
+  const line = w.total ? `<b class="mono">${w.done}</b> of <b class="mono">${w.total}</b> done this week` : "Nothing due this week";
+  const sub = w.total ? `${w.open} still open${w.overdue ? ` · <span class="due-overdue">${w.overdue} overdue</span>` : ""}` : (w.overdue ? `<span class="due-overdue">${w.overdue} overdue</span> from earlier` : "Clear runway ahead");
+  return `<div class="progress-set">
+    <div class="gauge-wrap">${gaugeHtml(w.done, w.total)}</div>
+    <div class="progress-info">
+      <span class="eyebrow">// WEEKLY OUTPUT</span>
+      <p class="progress-line">${line}</p>
+      <p class="progress-sub">${sub}</p>
+      <div class="progress-actions">${adminView() ? `<button class="btn btn-primary btn-glow" data-assign-open>${ICON.plus(16)} Assign task</button>` : ""}<button class="btn" data-nav-go="tasks">View tasks</button></div>
+    </div>
+  </div>`;
+}
+const quickList = () => unfinished().sort(byPrioThenDue).slice(0, 3);
+function quickItemHtml(t) {
+  const due = relDue(t.due_date);
+  return `<div class="qc-item" data-qid="${esc(t.id)}">
+    <button class="qc-check" data-qc="${esc(t.id)}" role="checkbox" aria-checked="false" aria-label="Mark “${esc(t.title)}” done"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="qc-main"><span class="qc-title"><span>${esc(t.title)}</span></span>
+      <span class="qc-meta"><span class="dot dot-${esc(t.priority)}" title="${PRIORITY_LABEL[t.priority] || ""} priority"></span><span class="mono ${due.cls}">${esc(due.text)}</span><span class="chip cat cat-${catKey(t.category)}">${esc(t.category || "Other")}</span></span>
+    </div>
+  </div>`;
+}
+function quickRegion() {
+  const list = quickList();
+  if (!list.length) return `<div class="qc-empty"><span class="qc-empty-icon">${ICON.check(22, 2.4)}</span><strong>All caught up</strong><span>Nothing left to check off.</span></div>`;
+  return `<span class="eyebrow">// QUICK COMPLETE · TOP ${list.length} BY PRIORITY</span><div class="qc-list">${list.map(quickItemHtml).join("")}</div>`;
+}
+const catKey = (c) => String(c || "Other").toLowerCase().replace(/[^a-z]+/g, "-");
+function homeTeamRegion() {
+  const people = S.profiles.filter((p) => p.status === "approved").sort((a, b) => (b.role === "admin") - (a.role === "admin") || displayName(a).localeCompare(displayName(b)));
+  const row = (max) => `<div class="av-row">${people.slice(0, max).map((p) => `<span class="av-ring" title="${esc(displayName(p))}">${avatar(displayName(p))}</span>`).join("")}${people.length > max ? `<span class="av-more mono">+${people.length - max}</span>` : ""}</div>`;
+  if (adminView()) {
+    const pend = S.profiles.filter((p) => p.status === "pending");
+    const reqs = pend.length ? pend.map((p) => `
+      <div class="person req" data-pid="${esc(p.id)}">${avatar(displayName(p))}
+        <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span class="mono">REQ · ${timeAgo(p.created_at)}</span></div>
+        <div class="actions"><button class="btn btn-sm btn-ghost btn-danger" data-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" data-approve="${esc(p.id)}">Approve</button></div>
+      </div>`).join("") : `<div class="empty small">${ICON.check(24)}No pending requests</div>`;
+    return `<div class="team-sec"><div class="sec-label"><span>Join requests</span><span class="mono-count ${pend.length ? "warn" : ""}">${String(pend.length).padStart(2, "0")} PENDING</span></div>${reqs}</div>
+      <div class="team-sec"><div class="sec-label"><span>Members</span><span class="mono-count">${String(people.length).padStart(2, "0")} ACTIVE</span></div>${row(6)}
+        <div class="member-list">${people.map((p) => { const open = S.tasks.filter((t) => t.assignee_id === p.id && t.status !== "done").length; return `<div class="person">${avatar(displayName(p))}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === S.profile.id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · <span class="mono">${open} open</span></span></div></div>`; }).join("")}</div></div>`;
+  }
+  return `<div class="team-sec"><div class="sec-label"><span>Team ${TEAM_NAME}</span><span class="mono-count">${String(people.length).padStart(2, "0")} MEMBERS</span></div>
+    ${people.map((p) => `<div class="person"><span class="av-ring">${avatar(displayName(p))}</span><div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === me().id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"}</span></div></div>`).join("")}</div>`;
+}
+function recentRegion() {
+  const pool = adminView() ? S.tasks : myTasks();
+  const stamp = (t) => Math.max(ts(t.created_at), ts(t.edited_at), ts(t.status_updated_at));
+  const list = pool.slice().sort((a, b) => stamp(b) - stamp(a)).slice(0, 8);
+  if (!list.length) return `<div class="empty small">${ICON.clock(24)}No recent changes</div>`;
+  return `<div class="recent-list">${list.map((t) => {
+    const kind = !S.viewAsId ? S.changes.get(t.id) : null;
+    let badge;
+    if (kind) badge = `<span class="badge badge-${kind}">${kind === "new" ? "New" : "Updated"}</span>`;
+    else if (t.status === "done" && ts(t.completed_at) >= stamp(t) - 1000) badge = `<span class="badge badge-done">Done</span>`;
+    else if (ts(t.status_updated_at) === stamp(t) && t.status === "in_progress") badge = `<span class="badge badge-ip">Started</span>`;
+    else badge = `<span class="badge badge-muted">${Math.abs(ts(t.edited_at) - ts(t.created_at)) > 5000 ? "Edited" : "Assigned"}</span>`;
+    const who = adminView() ? `<span class="rc-who">${esc(firstName(profileName(t.assignee_id)))}</span>` : "";
+    return `<div class="rc-item">${badge}<span class="rc-title">${esc(t.title)}</span>${who}<span class="mono rc-time">${timeAgo(new Date(stamp(t)).toISOString())}</span></div>`;
+  }).join("")}</div>`;
+}
+function miniCalcHtml() {
+  const m = S.mini;
+  return `<div class="mini-calc">
+    <div class="mc-inputs">
+      <label class="mc-field"><span>Driving</span><input class="input mono" type="number" min="1" inputmode="numeric" value="${m.drv}" data-mc="drv" aria-label="Driving gear teeth"></label>
+      <span class="mc-colon mono">:</span>
+      <label class="mc-field"><span>Driven</span><input class="input mono" type="number" min="1" inputmode="numeric" value="${m.dvn}" data-mc="dvn" aria-label="Driven gear teeth"></label>
+      <label class="mc-field mc-cart"><span>Cartridge</span><select class="select mono" data-mc="cart" aria-label="Motor cartridge">${[[100, "red"], [200, "green"], [600, "blue"]].map(([v, c]) => `<option value="${v}" ${m.cart === v ? "selected" : ""}>${v} ${c}</option>`).join("")}</select></label>
+    </div>
+    <div class="mc-out"><div class="mc-reads" data-mc-out>${miniOutHtml()}</div><button class="btn btn-sm mc-open" data-open-calc>Full calc ${ICON.arrowR(14)}</button></div>
+  </div>`;
+}
+function miniOutHtml() {
+  const g = gearRatio(+S.mini.drv, +S.mini.dvn, +S.mini.cart);
+  return `<div class="mc-read"><span class="k">RATIO</span><b class="mono">${g ? fmtNum(Math.round(g.ratio * 1000) / 1000) + ":1" : "—"}</b></div>
+    <div class="mc-read"><span class="k">OUTPUT</span><b class="mono">${g ? fmtNum(Math.round(g.outputRpm * 10) / 10) : "—"}<small> RPM</small></b></div>`;
+}
 function homeHtml() {
   const p = me();
+  const tick = (c) => `<i class="tick ${c}" aria-hidden="true"></i>`;
   return `
-    <div class="mobile-greet" data-stagger><h1>${greeting()}, ${esc(firstName(displayName(p)))}</h1><p>${todayLong()}</p></div>
+  <div class="home">
+    <div class="np-slot" data-region="nameprompt">${namePromptRegion()}</div>
+    <div class="bento">
+      <section class="card panel p-tasks" data-stagger aria-labelledby="h-tasks">
+        <div class="panel-head"><h2 id="h-tasks"><span class="slash">//</span> My tasks</h2><span data-region="taskcount">${taskCountRegion()}</span><button class="link-btn view-all" data-nav-go="tasks">View all ${ICON.arrowR(13)}</button></div>
+        <div class="panel-body scroll" data-region="hometasks">${homeTasksRegion()}</div>
+      </section>
+      <section class="card panel p-welcome" data-stagger aria-label="Welcome">
+        ${tick("tl")}${tick("tr")}${tick("bl")}${tick("br")}
+        <div class="welcome-top">
+          <span class="eyebrow">SYS · ONLINE <span class="live-dot"></span> ${S.viewAsId ? "MEMBER VIEW" : isAdmin() ? "ADMIN" : "MEMBER"}</span>
+          <h1 class="greet-title" data-greet>${greeting()}, ${esc(firstName(displayName(p)))}</h1>
+          <p class="greet-date mono">${todayLong()}</p>
+          <p class="next-up" data-region="nextup">${nextUpRegion()}</p>
+        </div>
+        <div class="active-area" data-carousel>
+          <div class="car-head">
+            <div class="car-tabs" role="tablist" aria-label="Welcome panels">
+              <button role="tab" data-slide="0" class="${CAR.idx === 0 ? "on" : ""}" aria-selected="${CAR.idx === 0}">Progress</button>
+              <button role="tab" data-slide="1" class="${CAR.idx === 1 ? "on" : ""}" aria-selected="${CAR.idx === 1}">Quick complete</button>
+            </div>
+            <div class="car-dots" aria-hidden="true"><span class="${CAR.idx === 0 ? "on" : ""}"></span><span class="${CAR.idx === 1 ? "on" : ""}"></span></div>
+            <div class="car-arrows"><button class="icon-btn" data-car-prev aria-label="Previous panel">${ICON.chevL(16)}</button><button class="icon-btn" data-car-next aria-label="Next panel">${ICON.chevR(16)}</button></div>
+          </div>
+          <div class="car-stage" data-car-stage>
+            <div class="slide ${CAR.idx === 0 ? "on" : ""}" data-slide-pane="0" role="tabpanel" ${CAR.idx === 0 ? "" : "hidden"} data-region="progress">${progressRegion()}</div>
+            <div class="slide ${CAR.idx === 1 ? "on" : ""}" data-slide-pane="1" role="tabpanel" ${CAR.idx === 1 ? "" : "hidden"} data-region="quick">${quickRegion()}</div>
+          </div>
+        </div>
+      </section>
+      <section class="card panel p-team" data-stagger aria-labelledby="h-team">
+        <div class="panel-head"><h2 id="h-team"><span class="slash">//</span> ${adminView() ? "Team requests" : "Team"}</h2></div>
+        <div class="panel-body scroll" data-region="hometeam">${homeTeamRegion()}</div>
+      </section>
+      <section class="card panel p-calc" data-stagger aria-labelledby="h-calc">
+        <div class="panel-head"><h2 id="h-calc"><span class="slash">//</span> Gear ratio</h2><span class="mono-count">MINI CALC</span></div>
+        <div class="panel-body">${miniCalcHtml()}</div>
+      </section>
+      <section class="card panel p-recent" data-stagger aria-labelledby="h-recent">
+        <div class="panel-head"><h2 id="h-recent"><span class="slash">//</span> Recently changed</h2></div>
+        <div class="panel-body scroll" data-region="recent">${recentRegion()}</div>
+      </section>
+    </div>
+  </div>`;
+}
+function tasksViewHtml() {
+  const p = me();
+  return `
     <div data-region="nameprompt" data-stagger>${namePromptRegion()}</div>
     <div data-region="banner" data-stagger>${bannerRegion()}</div>
     <div class="stats" data-region="stats" data-stagger>${statsRegion()}</div>
-    <div class="dash-grid">
-      <section class="card" data-stagger>
-        <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(displayName(p)) : "Assigned to you"}</span></div>
-        <div class="card-body" data-region="tasks">${tasksRegion()}</div>
-      </section>
-      <div class="dash-side">
-        <section class="card" data-stagger><div class="card-head">${ICON.cal(16)}<h2>Upcoming events</h2></div><div class="card-body" data-region="events">${eventsRegion()}</div></section>
-        <section class="card" data-stagger><div class="card-head">${ICON.mega(16)}<h2>Announcements</h2></div><div class="card-body" data-region="ann">${annRegion()}</div></section>
-      </div>
+    <section class="card" data-stagger>
+      <div class="card-head"><h2><span class="slash">//</span> Assigned ${S.viewAsId ? "to " + esc(firstName(displayName(p))) : "to you"}</h2>${adminView() ? `<div class="right"><button class="btn btn-sm btn-primary" data-assign-open>${ICON.plus(15)} Assign task</button></div>` : ""}</div>
+      <div class="card-body" data-region="tasks">${tasksRegion()}</div>
+    </section>`;
+}
+function eventsViewHtml() {
+  return `
+    <div class="events-grid">
+      <section class="card" data-stagger><div class="card-head">${ICON.cal(16)}<h2>Upcoming events</h2></div><div class="card-body" data-region="events">${eventsRegion()}</div></section>
+      <section class="card" data-stagger><div class="card-head">${ICON.mega(16)}<h2>Announcements</h2></div><div class="card-body" data-region="ann">${annRegion()}</div></section>
     </div>`;
 }
 const namePromptKey = () => "torque-name-prompt-done:" + (S.profile?.id || "");
@@ -867,7 +1178,7 @@ function dismissNamePrompt() {
   const a = el.animate([{ opacity: 1, transform: "none", height: h + "px" }, { opacity: 0, transform: "translateY(-6px)", height: h + "px" }], { duration: 200, easing: "ease-in", fill: "forwards" });
   a.onfinish = () => el.remove();
 }
-const REGIONS = { nameprompt: namePromptRegion, tasks: tasksRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion };
+const REGIONS = { nameprompt: namePromptRegion, tasks: tasksRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion, hometasks: homeTasksRegion, taskcount: taskCountRegion, nextup: nextUpRegion, progress: progressRegion, quick: quickRegion, hometeam: homeTeamRegion, recent: recentRegion };
 
 function placeSeg(card, animate = true) {
   const seg = $("[data-seg]", card);
@@ -875,6 +1186,100 @@ function placeSeg(card, animate = true) {
 }
 function bindHome(content) {
   $$(".task.open", content).forEach((c) => placeSeg(c, false));
+  if (CAR.idx === 0) requestAnimationFrame(() => drawGauge(true)); else drawGauge(false);
+  const stage = $("[data-car-stage]", content);
+  if (stage) {
+    let x0 = null, y0 = null;
+    stage.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) { carInteract(); carGo(CAR.idx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); }
+    }, { passive: true });
+  }
+}
+/* ---- Carousel ---- */
+const SLIDES = 2;
+function startCarousel() {
+  stopCarousel();
+  if (CAR.interacted || reduced() || S.view !== "home") return;
+  CAR.timer = setInterval(() => {
+    if (document.hidden || S.view !== "home" || CAR.busy || $(".menu") || $(".modal-back")) return;
+    const area = $("[data-carousel]");
+    if (area && area.matches(":hover, :focus-within")) return;
+    carGo(CAR.idx + 1, 1);
+  }, 8000);
+}
+function carInteract() { CAR.interacted = true; stopCarousel(); }
+function carGo(i, dir = 1) {
+  const next = ((i % SLIDES) + SLIDES) % SLIDES;
+  if (next === CAR.idx) return;
+  const from = $(`[data-slide-pane="${CAR.idx}"]`), to = $(`[data-slide-pane="${next}"]`);
+  CAR.idx = next;
+  $$("[data-carousel] [data-slide]").forEach((b) => { const on = +b.dataset.slide === next; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  $$("[data-carousel] .car-dots span").forEach((d, k) => d.classList.toggle("on", k === next));
+  if (!from || !to) return;
+  to.hidden = false; to.classList.add("on");
+  if (next === 0) drawGauge(true);
+  if (reduced()) { from.hidden = true; from.classList.remove("on"); return; }
+  from.classList.add("leaving");
+  const out = from.animate([{ opacity: 1, transform: "none", filter: "blur(0)" }, { opacity: 0, transform: `translateX(${-28 * dir}px)`, filter: "blur(4px)" }], { duration: 360, easing: "ease-in" });
+  to.animate([{ opacity: 0, transform: `translateX(${28 * dir}px)`, filter: "blur(4px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], { duration: 520, delay: 90, easing: EASE, fill: "backwards" });
+  out.onfinish = () => { if (CAR.idx !== +from.dataset.slidePane) { from.hidden = true; from.classList.remove("on"); } from.classList.remove("leaving"); };
+}
+/* ---- Quick complete ---- */
+async function quickComplete(id, btn) {
+  const t = S.tasks.find((x) => x.id === id);
+  const item = btn.closest(".qc-item");
+  if (!t || t.status === "done" || item.classList.contains("checking")) return;
+  CAR.busy = true;
+  const prev = { status: t.status, status_updated_at: t.status_updated_at, completed_at: t.completed_at };
+  t.status = "done"; t.status_updated_at = new Date().toISOString(); t.completed_at = t.status_updated_at;
+  item.classList.add("checking");
+  btn.setAttribute("aria-checked", "true");
+  const r = btn.getBoundingClientRect();
+  checkBurst(r.left + r.width / 2, r.top + r.height / 2);
+  const shown = $$(".qc-item").map((el) => el.dataset.qid);
+  const save = S.backend.updateTaskStatus(id, "done").then(() => true, (err) => { Object.assign(t, prev); toast(err.message || "Couldn't update status", "err"); return false; });
+  await new Promise((res) => setTimeout(res, reduced() ? 150 : 720));
+  // Fade + collapse the finished row.
+  if (!reduced()) {
+    const h = item.offsetHeight;
+    await item.animate([{ opacity: 1, height: h + "px", transform: "none" }, { opacity: 0, height: "0px", marginTop: "-8px", transform: "translateX(18px)" }], { duration: 360, easing: "ease-in", fill: "forwards" }).finished.catch(() => {});
+  }
+  const ok = await save;
+  if (ok) toast("Nice — marked done");
+  const reg = $("[data-region=quick]");
+  if (reg) {
+    reg.innerHTML = quickRegion();
+    if (!reduced()) $$(".qc-item", reg).forEach((el) => { if (!shown.includes(el.dataset.qid)) el.animate([{ opacity: 0, transform: "translateX(26px)" }, { opacity: 1, transform: "none" }], { duration: 480, easing: EASE }); });
+    const empty = $(".qc-empty", reg);
+    if (empty && !reduced()) empty.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 500, easing: EASE });
+  }
+  CAR.busy = false;
+  refreshChromeCounts();
+  refreshRegions(["quick"]);
+  if (CAR.idx === 0) drawGauge(true);
+}
+function openAssignModal() {
+  if (!adminView()) return;
+  openModal("Assign a task", `<form class="inline-form" data-assign-modal novalidate>${taskFormHtml()}<div class="form-error" data-err></div><div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">${ICON.plus(16)} Assign task</button></div></form>`, (m, close) => {
+    const f = $("form", m);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $('button[type="submit"]', f);
+      try {
+        const v = readTaskForm(f);
+        setBusy(btn, true, "Assigning…");
+        const row = await S.backend.createTask({ ...v, status: "todo" });
+        if (row) { S.tasks.push(row); S.known.set(row.id, row.edited_at); }
+        toast(`Task assigned to ${firstName(profileName(v.assignee_id))}`);
+        close();
+        afterDataChange();
+      } catch (err) { setBusy(btn, false); $("[data-err]", f).textContent = err.message; }
+    });
+  });
 }
 function toggleTask(card) {
   const detail = $(".task-detail", card);
@@ -957,31 +1362,38 @@ async function setStatus(card, status, btn) {
     Object.assign(t, prev);
     toast(err.message || "Couldn't update status", "err");
   }
-  // Let the animation land, then regroup.
+  // Let the animation land, then regroup every task list on the page.
   setTimeout(() => {
-    if (S.view !== "home") return;
-    $("[data-region=stats]") && ($("[data-region=stats]").innerHTML = statsRegion());
-    const reg = $("[data-region=tasks]");
-    if (!reg) return;
-    const before = new Map($$(".task", reg).map((el) => [el.dataset.id, el.getBoundingClientRect().top]));
-    reg.innerHTML = tasksRegion();
+    const regs = $$("[data-region=tasks], [data-region=hometasks]");
+    const before = new Map($$(".task", document).map((el) => [el.dataset.id, el.getBoundingClientRect().top]));
     refreshChromeCounts();
-    const open = S.openTaskId && $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`, reg);
+    refreshRegions();
+    const open = S.openTaskId && $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`);
     if (open) placeSeg(open, false);
     // FLIP: glide cards from their old position to the new one.
-    if (!reduced()) $$(".task", reg).forEach((el) => {
+    if (!reduced()) regs.forEach((reg) => $$(".task", reg).forEach((el) => {
       const old = before.get(el.dataset.id); if (old === undefined) return;
       const dy = old - el.getBoundingClientRect().top;
       if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 480, easing: EASE });
-    });
+    }));
   }, status === "done" ? 1150 : 250);
 }
 function refreshChromeCounts() {
-  const sb = $("[data-sidebar]"), tab = $("[data-tabbar]");
-  if (sb) sb.innerHTML = sidebarHtml();
-  if (tab) tab.innerHTML = tabbarHtml();
+  const tb = $("[data-topbar]");
+  if (tb && !$(".menu", tb)) tb.innerHTML = topbarHtml();
+  refreshDock();
 }
 function onHomeClick(e) {
+  const navGo = e.target.closest("[data-nav-go]");
+  if (navGo) { switchView(navGo.dataset.navGo); return true; }
+  if (e.target.closest("[data-assign-open]")) { carInteract(); openAssignModal(); return true; }
+  const qc = e.target.closest("[data-qc]");
+  if (qc) { carInteract(); quickComplete(qc.dataset.qc, qc); return true; }
+  const sl = e.target.closest("[data-carousel] [data-slide]");
+  if (sl) { carInteract(); carGo(+sl.dataset.slide, +sl.dataset.slide > CAR.idx ? 1 : -1); return true; }
+  if (e.target.closest("[data-car-next]")) { carInteract(); carGo(CAR.idx + 1, 1); return true; }
+  if (e.target.closest("[data-car-prev]")) { carInteract(); carGo(CAR.idx - 1, -1); return true; }
+  if (e.target.closest("[data-open-calc]")) { S.calcTab = "robotics"; switchView("calc"); return true; }
   const segBtn = e.target.closest("[data-seg] button[data-status]");
   if (segBtn) { setStatus(segBtn.closest(".task"), segBtn.dataset.status, segBtn); return true; }
   const tog = e.target.closest("[data-toggle]");
@@ -1176,8 +1588,8 @@ function rowFlash(sel) {
   el.animate([{ background: "var(--accent-soft)" }, { background: "transparent" }], { duration: 1200, easing: "ease-out" });
 }
 async function onContentClick(e) {
-  if (S.view === "home" && onHomeClick(e)) return;
-  if (S.view !== "team") return;
+  if ((S.view === "home" || S.view === "tasks") && onHomeClick(e)) return;
+  if (S.view !== "team" && !(S.view === "home" && e.target.closest("[data-approve], [data-deny]"))) return;
   const b = S.backend;
   const t = e.target;
   const rn = t.closest("[data-rename]");
@@ -1243,7 +1655,15 @@ function animateOut(el, done) {
   const a = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(16px)" }], { duration: 220, easing: "ease-in", fill: "forwards" });
   a.onfinish = done;
 }
+function onContentInput(e) {
+  const mc = e.target.closest("[data-mc]");
+  if (!mc) return;
+  S.mini[mc.dataset.mc] = mc.dataset.mc === "cart" ? +mc.value : mc.value;
+  const out = $("[data-mc-out]");
+  if (out) out.innerHTML = miniOutHtml();
+}
 function onContentChange(e) {
+  if (e.target.closest("[data-mc]")) return onContentInput(e);
   const f = e.target.closest("[data-filter]");
   if (f) { S.teamFilter[f.dataset.filter] = f.value; const r = $("[data-region=alltasks]"); r.innerHTML = allTasksRegion(); fadeUp($$("tbody tr", r), 0, 25); }
 }
@@ -1301,7 +1721,7 @@ function applyNameChange(id) {
   refreshChrome();
   refreshRegions();
   syncNameLabels();
-  const mg = $(".mobile-greet h1");
+  const mg = $("[data-greet]");
   if (mg) mg.textContent = `${greeting()}, ${firstName(displayName(me()))}`;
   $$(`[data-pname="${CSS.escape(id)}"]`).forEach((el) => {
     if (!reduced()) el.animate([{ color: "var(--accent)" }, { color: "inherit" }], { duration: 1100, easing: "ease-out" });
@@ -1385,6 +1805,7 @@ function openEditTask(id) {
 
 window.addEventListener("resize", () => {
   $$(".tabs, [data-seg], [data-units]").forEach((el) => moveIndicator(el, el.matches("[data-seg], [data-units]") ? ".seg-ind" : ".tab-ind", false));
+  placeDock(false);
 });
 
 boot().catch((err) => {
