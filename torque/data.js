@@ -1,0 +1,279 @@
+// Torque data layer: Supabase backend with an in-memory demo fallback.
+// Both backends expose the same async API so the UI never cares which is live.
+import { SUPABASE_URL, SUPABASE_ANON_KEY, ADMIN_EMAIL } from "./config.js";
+
+const nowIso = () => new Date().toISOString();
+
+// Local-date helpers (due_date / event_date are plain dates, no time zone).
+export function localDateStr(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+export function addDays(n, base = new Date()) {
+  const d = new Date(base);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + n);
+  return localDateStr(d);
+}
+const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36));
+
+/* ==========================================================
+   Demo backend
+   ========================================================== */
+function seedDemo() {
+  const daniel = { id: "u-daniel", name: "Daniel Drew", email: ADMIN_EMAIL, role: "admin", status: "approved", created_at: hoursAgo(24 * 120), last_seen_at: hoursAgo(48) };
+  const archer = { id: "u-archer", name: "Archer Johnson", email: "archer.j@example.com", role: "member", status: "approved", created_at: hoursAgo(24 * 90), last_seen_at: hoursAgo(30) };
+  const eli = { id: "u-eli", name: "Eli Bergstrom", email: "eli.bergstrom@example.com", role: "member", status: "approved", created_at: hoursAgo(24 * 60), last_seen_at: hoursAgo(72) };
+  const maya = { id: "u-maya", name: "Maya Ortiz", email: "maya.ortiz@example.com", role: "member", status: "pending", created_at: hoursAgo(5), last_seen_at: null };
+  const T = (o) => ({
+    id: uid(), description: "", priority: "normal", category: "Other", status: "todo",
+    created_by: daniel.id, created_at: hoursAgo(24 * 6), edited_at: hoursAgo(24 * 6),
+    status_updated_at: null, completed_at: null, ...o,
+  });
+  const tasks = [
+    T({ title: "Tune drivetrain PID for 24\" drive", description: "Our forward drive is overshooting by ~2 in. Start with kP 0.4, then add kD until it settles without wobble. Log each run in the notebook.", assignee_id: daniel.id, priority: "high", category: "Code", due_date: addDays(-1), status: "in_progress", status_updated_at: hoursAgo(20) }),
+    T({ title: "Write autonomous route — left side", description: "Two-ring route from the left start tile. Keep it under 14 s so we have buffer.", assignee_id: daniel.id, priority: "high", category: "Code", due_date: addDays(1), created_at: hoursAgo(26), edited_at: hoursAgo(26) }),
+    T({ title: "Notebook: document intake redesign", description: "Photos, the problem we hit, the three options we sketched, and why we picked the flex-wheel version.", assignee_id: daniel.id, priority: "normal", category: "Notebook", due_date: addDays(6), created_at: hoursAgo(24 * 4), edited_at: hoursAgo(5) }),
+    T({ title: "Rebuild intake with flex wheels", description: "Swap the 2\" flex wheels for the 3.25\" ones and re-tension the chain.", assignee_id: archer.id, priority: "normal", category: "Build", due_date: addDays(2) }),
+    T({ title: "Driver practice — 10 skills runs", description: "Record your best score.", assignee_id: archer.id, priority: "low", category: "Drive practice", due_date: addDays(-3), status: "done", status_updated_at: hoursAgo(40), completed_at: hoursAgo(40) }),
+  ];
+  const announcements = [
+    { id: uid(), text: "Great work at scrimmage everyone! Next build session we're focusing on intake reliability, so bring safety glasses.", author_name: "Daniel Drew", created_at: hoursAgo(20) },
+    { id: uid(), text: "Reminder: engineering notebooks are due for review before the tournament. Make sure every entry is dated.", author_name: "Daniel Drew", created_at: hoursAgo(24 * 3) },
+  ];
+  const events = [
+    { id: uid(), title: "Team build session", event_date: addDays(3), location: "School shop", notes: "" },
+    { id: uid(), title: "Regional qualifier", event_date: addDays(17), location: "Fargo, ND", notes: "Load-in at 7:30 am" },
+  ];
+  return { profiles: [daniel, archer, eli, maya], tasks, announcements, events, sessionUserId: daniel.id };
+}
+
+function createDemoBackend(reason) {
+  const db = seedDemo();
+  const listeners = new Set();
+  const authListeners = new Set();
+  const emit = (table) => listeners.forEach((fn) => fn(table));
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const me = () => db.profiles.find((p) => p.id === db.sessionUserId) || null;
+  const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+
+  return {
+    mode: "demo",
+    reason,
+    async getUser() {
+      const p = me();
+      return p ? { id: p.id, email: p.email } : null;
+    },
+    onAuthChange(cb) { authListeners.add(cb); return () => authListeners.delete(cb); },
+    async signIn(email, password) {
+      await wait(350);
+      if (!email || !password) throw new Error("Enter your email and password.");
+      let p = db.profiles.find((x) => x.email.toLowerCase() === email.toLowerCase());
+      if (!p) p = db.profiles[0]; // any credentials work in demo; default to admin
+      db.sessionUserId = p.id;
+      authListeners.forEach((fn) => fn("SIGNED_IN"));
+    },
+    async signUp(name, email, password) {
+      await wait(400);
+      if (!name || !email) throw new Error("Name and email are required.");
+      if (!password || password.length < 6) throw new Error("Password must be at least 6 characters.");
+      if (db.profiles.some((x) => x.email.toLowerCase() === email.toLowerCase())) throw new Error("An account with that email already exists.");
+      const isAdmin = email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const p = { id: uid(), name, email, role: isAdmin ? "admin" : "member", status: isAdmin ? "approved" : "pending", created_at: nowIso(), last_seen_at: null };
+      db.profiles.push(p);
+      db.sessionUserId = p.id;
+      emit("profiles");
+      authListeners.forEach((fn) => fn("SIGNED_IN"));
+      return { needsConfirm: false };
+    },
+    async signOut() {
+      await wait(150);
+      db.sessionUserId = null;
+      authListeners.forEach((fn) => fn("SIGNED_OUT"));
+    },
+    async resetPassword(email) { await wait(400); if (!email) throw new Error("Enter your email first."); },
+    async updatePassword(password) { await wait(300); if (!password || password.length < 6) throw new Error("Password must be at least 6 characters."); },
+    isRecovery() { return false; },
+    clearRecovery() {},
+    async getMyProfile() { const p = me(); return p ? clone(p) : null; },
+    async touchLastSeen() { const p = me(); if (p) p.last_seen_at = nowIso(); },
+    async updateMyName(name) { const p = me(); if (p) { p.name = name; emit("profiles"); } },
+    async listProfiles() { return clone(db.profiles); },
+    async listTasks() {
+      const p = me();
+      if (!p) return [];
+      const rows = p.role === "admin" ? db.tasks : db.tasks.filter((t) => t.assignee_id === p.id);
+      return clone(rows);
+    },
+    async listAnnouncements() { return clone(db.announcements).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+    async listEvents() { return clone(db.events).sort((a, b) => a.event_date.localeCompare(b.event_date)); },
+    async updateTaskStatus(id, status) {
+      const t = db.tasks.find((x) => x.id === id);
+      if (!t) throw new Error("Task not found");
+      t.status = status;
+      t.status_updated_at = nowIso();
+      t.completed_at = status === "done" ? nowIso() : null;
+      emit("tasks");
+      return clone(t);
+    },
+    async createTask(fields) {
+      await wait();
+      const t = { id: uid(), status: "todo", created_by: db.sessionUserId, created_at: nowIso(), edited_at: nowIso(), status_updated_at: null, completed_at: null, ...fields };
+      db.tasks.push(t);
+      emit("tasks");
+      return clone(t);
+    },
+    async updateTask(id, fields) {
+      await wait();
+      const t = db.tasks.find((x) => x.id === id);
+      if (!t) throw new Error("Task not found");
+      Object.assign(t, fields, { edited_at: nowIso() });
+      if (fields.status) { t.status_updated_at = nowIso(); t.completed_at = fields.status === "done" ? (t.completed_at || nowIso()) : null; }
+      emit("tasks");
+      return clone(t);
+    },
+    async deleteTask(id) { db.tasks = db.tasks.filter((x) => x.id !== id); emit("tasks"); },
+    async setProfileStatus(id, status) {
+      const p = db.profiles.find((x) => x.id === id);
+      if (p) { p.status = status; emit("profiles"); }
+    },
+    async postAnnouncement(text, author_name) {
+      const a = { id: uid(), text, author_name, created_at: nowIso() };
+      db.announcements.push(a); emit("announcements"); return clone(a);
+    },
+    async deleteAnnouncement(id) { db.announcements = db.announcements.filter((x) => x.id !== id); emit("announcements"); },
+    async addEvent(e) { const ev = { id: uid(), location: "", notes: "", ...e }; db.events.push(ev); emit("events"); return clone(ev); },
+    async deleteEvent(id) { db.events = db.events.filter((x) => x.id !== id); emit("events"); },
+    subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+    // Demo-only helpers
+    demoListPeople() { return clone(db.profiles); },
+    demoApproveSelf() { const p = me(); if (p) { p.status = "approved"; emit("profiles"); } },
+  };
+}
+
+/* ==========================================================
+   Supabase backend
+   ========================================================== */
+const appUrl = () => location.origin + location.pathname;
+
+function createSupabaseBackend(sb, recoveryFromUrl) {
+  let cachedUser = null;
+  // A password-reset link can fire PASSWORD_RECOVERY before the UI subscribes, so remember it here.
+  let recovery = !!recoveryFromUrl;
+  const unwrap = ({ data, error }) => { if (error) throw new Error(error.message || "Request failed"); return data; };
+
+  sb.auth.onAuthStateChange((evt, session) => {
+    cachedUser = session?.user || null;
+    if (evt === "PASSWORD_RECOVERY") recovery = true;
+  });
+
+  return {
+    mode: "live",
+    client: sb,
+    async getUser() {
+      const { data } = await sb.auth.getSession();
+      cachedUser = data?.session?.user || null;
+      return cachedUser ? { id: cachedUser.id, email: cachedUser.email } : null;
+    },
+    onAuthChange(cb) {
+      const { data } = sb.auth.onAuthStateChange((evt) => {
+        if (evt === "SIGNED_IN" || evt === "SIGNED_OUT" || evt === "PASSWORD_RECOVERY") cb(evt);
+      });
+      return () => data?.subscription?.unsubscribe();
+    },
+    async signIn(email, password) {
+      unwrap(await sb.auth.signInWithPassword({ email, password }));
+    },
+    async signUp(name, email, password) {
+      const data = unwrap(await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: appUrl() } }));
+      // When email confirmation is on, Supabase returns a user but no session.
+      return { needsConfirm: !data.session };
+    },
+    async signOut() { recovery = false; await sb.auth.signOut(); },
+    async resetPassword(email) {
+      unwrap(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+    },
+    async updatePassword(password) {
+      unwrap(await sb.auth.updateUser({ password }));
+      recovery = false;
+    },
+    isRecovery() { return recovery; },
+    clearRecovery() { recovery = false; },
+    async getMyProfile() {
+      const u = cachedUser || (await this.getUser());
+      if (!u) return null;
+      return unwrap(await sb.from("profiles").select("*").eq("id", u.id).maybeSingle());
+    },
+    async touchLastSeen() {
+      const u = cachedUser; if (!u) return;
+      unwrap(await sb.from("profiles").update({ last_seen_at: nowIso() }).eq("id", u.id));
+    },
+    async updateMyName(name) {
+      const u = cachedUser; if (!u) return;
+      unwrap(await sb.from("profiles").update({ name }).eq("id", u.id));
+    },
+    async listProfiles() { return unwrap(await sb.from("profiles").select("*").order("created_at", { ascending: true })); },
+    async listTasks() { return unwrap(await sb.from("tasks").select("*").order("due_date", { ascending: true, nullsFirst: false })); },
+    async listAnnouncements() { return unwrap(await sb.from("announcements").select("*").order("created_at", { ascending: false }).limit(30)); },
+    async listEvents() { return unwrap(await sb.from("events").select("*").order("event_date", { ascending: true })); },
+    async updateTaskStatus(id, status) {
+      const patch = { status, status_updated_at: nowIso(), completed_at: status === "done" ? nowIso() : null };
+      return unwrap(await sb.from("tasks").update(patch).eq("id", id).select().maybeSingle());
+    },
+    async createTask(fields) {
+      const row = { ...fields, created_by: cachedUser?.id, edited_at: nowIso() };
+      return unwrap(await sb.from("tasks").insert(row).select().single());
+    },
+    async updateTask(id, fields) {
+      const patch = { ...fields, edited_at: nowIso() };
+      if (fields.status) { patch.status_updated_at = nowIso(); if (fields.status !== "done") patch.completed_at = null; }
+      return unwrap(await sb.from("tasks").update(patch).eq("id", id).select().maybeSingle());
+    },
+    async deleteTask(id) { unwrap(await sb.from("tasks").delete().eq("id", id)); },
+    async setProfileStatus(id, status) { unwrap(await sb.from("profiles").update({ status }).eq("id", id)); },
+    async postAnnouncement(text, author_name) { return unwrap(await sb.from("announcements").insert({ text, author_name }).select().single()); },
+    async deleteAnnouncement(id) { unwrap(await sb.from("announcements").delete().eq("id", id)); },
+    async addEvent(e) { return unwrap(await sb.from("events").insert(e).select().single()); },
+    async deleteEvent(id) { unwrap(await sb.from("events").delete().eq("id", id)); },
+    subscribe(cb) {
+      const ch = sb.channel("torque-live");
+      for (const table of ["tasks", "profiles", "announcements", "events"]) {
+        ch.on("postgres_changes", { event: "*", schema: "public", table }, () => cb(table));
+      }
+      ch.subscribe();
+      return () => { try { sb.removeChannel(ch); } catch (_) {} };
+    },
+  };
+}
+
+/* ==========================================================
+   Factory: pick live or demo
+   ========================================================== */
+export async function createBackend() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("demo") === "1") return createDemoBackend("Demo requested");
+  if (!SUPABASE_URL || SUPABASE_URL === "PASTE_URL" || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY === "PASTE_KEY") {
+    return createDemoBackend("Supabase not configured");
+  }
+  // Read the auth redirect before supabase-js consumes and clears it.
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const recoveryFromUrl = hash.get("type") === "recovery" || params.get("type") === "recovery";
+  const urlError = hash.get("error_description") || params.get("error_description");
+  try {
+    const mod = await import("https://esm.sh/@supabase/supabase-js@2");
+    const sb = mod.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
+    const backend = createSupabaseBackend(sb, recoveryFromUrl);
+    backend.urlError = urlError ? urlError.replace(/\+/g, " ") : "";
+    await backend.getUser(); // fail fast if the client can't talk to Supabase
+    if (urlError) history.replaceState(null, "", location.pathname + location.search);
+    return backend;
+  } catch (err) {
+    console.warn("[Torque] Supabase unavailable, falling back to demo mode:", err);
+    return createDemoBackend("Couldn't reach Supabase");
+  }
+}
