@@ -17,6 +17,21 @@ export function addDays(n, base = new Date()) {
   d.setDate(d.getDate() + n);
   return localDateStr(d);
 }
+// Avatar storage helpers shared by both backends.
+export const AVATAR_BUCKET = "avatars";
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+export const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+function friendlyStorageError(err) {
+  const m = String((err && (err.message || err.error)) || err || "");
+  const code = String((err && (err.statusCode || err.status)) || "");
+  if (/maximum allowed size|too large|payload/i.test(m) || code === "413") return new Error("That photo is too big. The limit is 2 MB.");
+  if (/mime|content type|invalid_mime/i.test(m) || code === "415") return new Error("That file type isn't supported. Use PNG, JPEG, WebP or GIF.");
+  if (/row-level security|unauthori|not allowed|permission|forbidden|403/i.test(m + code)) return new Error("You don't have permission to change that photo.");
+  if (/bucket not found/i.test(m)) return new Error("Photo storage isn't set up yet.");
+  if (/failed to fetch|network/i.test(m)) return new Error("Couldn't reach the server. Check your connection and try again.");
+  return new Error(m || "Couldn't save the photo.");
+}
+const blobToDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error("Couldn't read the photo.")); r.readAsDataURL(blob); });
 const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36));
 
@@ -111,6 +126,25 @@ function createDemoBackend(reason) {
       return clone(p);
     },
     async listProfiles() { return clone(db.profiles); },
+    async uploadAvatar(blob, { contentType = blob.type } = {}) {
+      const p = me();
+      if (!p) throw new Error("Sign in first.");
+      if (!AVATAR_TYPES.includes(contentType)) throw new Error("That file type isn't supported. Use PNG, JPEG, WebP or GIF.");
+      if (blob.size > AVATAR_MAX_BYTES) throw new Error("That photo is too big. The limit is 2 MB.");
+      await wait(350);
+      p.avatar_url = await blobToDataUrl(blob);
+      emit("profiles");
+      return p.avatar_url;
+    },
+    async removeAvatar(id) {
+      await wait(200);
+      const self = me();
+      const target = db.profiles.find((x) => x.id === (id || (self && self.id)));
+      if (!target) throw new Error("Member not found");
+      if (!self || (self.id !== target.id && self.role !== "admin")) throw new Error("You don't have permission to change that photo.");
+      target.avatar_url = null;
+      emit("profiles");
+    },
     async listTasks() {
       const p = me();
       if (!p) return [];
@@ -231,6 +265,45 @@ function createSupabaseBackend(sb, recoveryFromUrl) {
       return rows[0];
     },
     async listProfiles() { return unwrap(await sb.from("profiles").select("*").order("created_at", { ascending: true })); },
+    // Upload a processed avatar into avatars/<uid>/, point profiles.avatar_url at it, then tidy older files.
+    async uploadAvatar(blob, { contentType = blob.type, ext = "webp" } = {}) {
+      const u = cachedUser || (await this.getUser());
+      if (!u) throw new Error("Sign in first.");
+      if (!AVATAR_TYPES.includes(contentType)) throw new Error("That file type isn't supported. Use PNG, JPEG, WebP or GIF.");
+      if (blob.size > AVATAR_MAX_BYTES) throw new Error("That photo is too big. The limit is 2 MB.");
+      const bucket = sb.storage.from(AVATAR_BUCKET);
+      const name = `avatar-${Date.now()}.${ext}`;
+      const path = `${u.id}/${name}`;
+      const up = await bucket.upload(path, blob, { contentType, upsert: false, cacheControl: "31536000" });
+      if (up.error) throw friendlyStorageError(up.error);
+      const url = bucket.getPublicUrl(path).data.publicUrl;
+      const res = await sb.from("profiles").update({ avatar_url: url }).eq("id", u.id).select("id, avatar_url");
+      if (res.error || !res.data || !res.data.length) {
+        bucket.remove([path]).catch(() => {});
+        throw res.error ? friendlyStorageError(res.error) : new Error("You don't have permission to change that photo.");
+      }
+      this._cleanAvatarFolder(u.id, name);
+      return url;
+    },
+    // Clear a profile's photo (yourself, or any member when you're the admin) and delete the stored files.
+    async removeAvatar(id) {
+      const u = cachedUser || (await this.getUser());
+      const target = id || (u && u.id);
+      if (!target) throw new Error("Sign in first.");
+      const res = await sb.from("profiles").update({ avatar_url: null }).eq("id", target).select("id");
+      if (res.error) throw friendlyStorageError(res.error);
+      if (!res.data || !res.data.length) throw new Error("You don't have permission to change that photo.");
+      this._cleanAvatarFolder(target, null);
+    },
+    async _cleanAvatarFolder(folder, keepName) {
+      try {
+        const bucket = sb.storage.from(AVATAR_BUCKET);
+        const { data, error } = await bucket.list(folder, { limit: 100 });
+        if (error || !data) return;
+        const old = data.filter((f) => f.name && f.name !== keepName && f.name !== ".emptyFolderPlaceholder").map((f) => `${folder}/${f.name}`);
+        if (old.length) await bucket.remove(old);
+      } catch (err) { console.warn("[Torque] avatar cleanup skipped", err); }
+    },
     async listTasks() { return unwrap(await sb.from("tasks").select("*").order("due_date", { ascending: true, nullsFirst: false })); },
     async listAnnouncements() { return unwrap(await sb.from("announcements").select("*").order("created_at", { ascending: false }).limit(30)); },
     async listEvents() { return unwrap(await sb.from("events").select("*").order("event_date", { ascending: true })); },

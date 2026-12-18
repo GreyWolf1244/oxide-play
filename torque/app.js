@@ -28,6 +28,9 @@ const ICON = {
   alert: (s) => svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>', s),
   list: (s) => svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', s),
   sparkle: (s) => svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>', s),
+  image: (s) => svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>', s),
+  imageOff: (s) => svg('<path d="M2 2l20 20"/><path d="M10.4 5H18a3 3 0 0 1 3 3v7.6M21 21H6a3 3 0 0 1-3-3V6"/><path d="m14 14-3.5-3.5L5 21"/>', s),
+  upload: (s) => svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', s),
   user: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>', s),
   eye: (s) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
   google: () => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
@@ -70,10 +73,24 @@ function nameLooksAuto(p) {
 const firstName = (n) => (String(n || "").trim().split(/\s+/)[0] || "there");
 const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?";
 const AV = [["#2563eb", "#7c3aed"], ["#0891b2", "#2563eb"], ["#16a34a", "#0d9488"], ["#ea580c", "#db2777"], ["#9333ea", "#c026d3"], ["#0f766e", "#65a30d"], ["#e11d48", "#f97316"]];
-function avatar(name, cls = "") {
+// Initials avatar with an optional photo layered on top. If the photo is missing or fails to load,
+// the image removes itself and the colored initials underneath show through.
+const safeImgUrl = (u) => (typeof u === "string" && /^(https:|blob:|data:image\/)/i.test(u.trim()) ? u.trim() : "");
+function avatar(name, cls = "", url = "") {
   let h = 0; for (const c of String(name || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const [a, b] = AV[h % AV.length];
-  return `<span class="avatar ${cls}" style="--av1:${a};--av2:${b}">${esc(initials(name))}</span>`;
+  const src = safeImgUrl(url);
+  const img = src ? `<img class="av-img" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode&&this.parentNode.classList.remove('has-img');this.remove()">` : "";
+  return `<span class="avatar ${cls}${src ? " has-img" : ""}" style="--av1:${a};--av2:${b}"><span class="av-ini">${esc(initials(name))}</span>${img}</span>`;
+}
+// Avatar for a profile row (uses its photo when it has one).
+const avatarOf = (p, cls = "") => avatar(displayName(p), cls, p && p.avatar_url);
+const profileById = (id) => S.profiles.find((x) => x.id === id) || (S.profile && S.profile.id === id ? S.profile : null);
+// Announcements only store the author's name; match it back to a profile for the photo.
+function profileByName(n) {
+  const k = String(n || "").trim().toLowerCase();
+  if (!k) return null;
+  return S.profiles.find((x) => displayName(x).toLowerCase() === k || String(x.name || "").trim().toLowerCase() === k) || null;
 }
 const CATEGORIES = ["Build", "Code", "Notebook", "Drive practice", "Other"];
 const STATUS_LABEL = { todo: "To do", in_progress: "In progress", done: "Done" };
@@ -545,14 +562,14 @@ function topbarHtml() {
   return `
     <div class="brand">${logoHtml(true)}</div>
     <div class="topbar-right">
-      ${S.viewAsId ? `<span class="chip viewing-chip" title="Viewing as ${esc(firstName(displayName(p)))}">${ICON.eye(13)}<span class="vc-label"> Viewing as ${esc(firstName(displayName(p)))}</span></span>` : ""}
+      ${S.viewAsId ? `<span class="chip viewing-chip" title="Viewing as ${esc(firstName(displayName(p)))}">${avatarOf(p, "avatar-xs")}<span class="vc-label"> Viewing as ${esc(firstName(displayName(p)))}</span></span>` : ""}
       ${demoPill()}
       <button class="icon-btn glass-btn" data-theme-toggle aria-label="Toggle theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span></button>
       <div class="menu-wrap" data-bell-wrap>
         <button class="icon-btn glass-btn bell-btn" data-bell aria-haspopup="menu" aria-label="Notifications${n ? ` (${n})` : ""}">${ICON.bell(18)}${n ? `<span class="bell-dot"></span>` : ""}</button>
       </div>
       <div class="menu-wrap" data-avatar-wrap>
-        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu">${avatar(displayName(S.profile))}<span class="avatar-status"></span></button>
+        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu">${avatarOf(S.profile)}<span class="avatar-status"></span></button>
       </div>
     </div>`;
 }
@@ -652,8 +669,8 @@ function toggleBell() {
   const changes = S.viewAsId ? [] : [...S.changes.entries()].map(([id, kind]) => ({ t: S.tasks.find((x) => x.id === id), kind })).filter((x) => x.t);
   const pend = adminView() ? S.profiles.filter((p) => p.status === "pending") : [];
   const rows = [
-    ...pend.map((p) => `<button class="menu-item notif" data-notif-go="team"><span class="badge badge-updated">Request</span><span class="notif-t">${esc(displayName(p))} wants to join</span><span class="mono notif-time">${timeAgo(p.created_at)}</span></button>`),
-    ...changes.map(({ t, kind }) => `<button class="menu-item notif" data-notif-go="tasks"><span class="badge badge-${kind}">${kind === "new" ? "New" : "Updated"}</span><span class="notif-t">${esc(t.title)}</span><span class="mono notif-time">${timeAgo(kind === "new" ? t.created_at : t.edited_at)}</span></button>`),
+    ...pend.map((p) => `<button class="menu-item notif" data-notif-go="team">${avatarOf(p, "avatar-xs")}<span class="badge badge-updated">Request</span><span class="notif-t">${esc(displayName(p))} wants to join</span><span class="mono notif-time">${timeAgo(p.created_at)}</span></button>`),
+    ...changes.map(({ t, kind }) => `<button class="menu-item notif" data-notif-go="tasks">${adminView() ? avatar(profileName(t.assignee_id), "avatar-xs", profileById(t.assignee_id)?.avatar_url) : ""}<span class="badge badge-${kind}">${kind === "new" ? "New" : "Updated"}</span><span class="notif-t">${esc(t.title)}</span><span class="mono notif-time">${timeAgo(kind === "new" ? t.created_at : t.edited_at)}</span></button>`),
   ];
   const el = openMenuEl(wrap, `
     <div class="menu-head"><strong>Notifications</strong><span class="mono">${rows.length ? `${rows.length} since your last visit` : "All quiet"}</span></div>
@@ -941,7 +958,7 @@ function eventsRegion() {
 }
 function annRegion() {
   if (!S.announcements.length) return `<div class="empty">${ICON.mega(26)}No announcements yet</div>`;
-  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm")}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
+  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm", profileByName(cleanName(a.author_name))?.avatar_url)}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
 }
 /* ---- Home bento ---- */
 const unfinished = () => myTasks().filter((t) => t.status !== "done");
@@ -1043,20 +1060,20 @@ function quickRegion() {
 const catKey = (c) => String(c || "Other").toLowerCase().replace(/[^a-z]+/g, "-");
 function homeTeamRegion() {
   const people = S.profiles.filter((p) => p.status === "approved").sort((a, b) => (b.role === "admin") - (a.role === "admin") || displayName(a).localeCompare(displayName(b)));
-  const row = (max) => `<div class="av-row">${people.slice(0, max).map((p) => `<span class="av-ring" title="${esc(displayName(p))}">${avatar(displayName(p))}</span>`).join("")}${people.length > max ? `<span class="av-more mono">+${people.length - max}</span>` : ""}</div>`;
+  const row = (max) => `<div class="av-row">${people.slice(0, max).map((p) => `<span class="av-ring" title="${esc(displayName(p))}">${avatarOf(p)}</span>`).join("")}${people.length > max ? `<span class="av-more mono">+${people.length - max}</span>` : ""}</div>`;
   if (adminView()) {
     const pend = S.profiles.filter((p) => p.status === "pending");
     const reqs = pend.length ? pend.map((p) => `
-      <div class="person req" data-pid="${esc(p.id)}">${avatar(displayName(p))}
+      <div class="person req" data-pid="${esc(p.id)}">${avatarOf(p)}
         <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span class="mono">REQ · ${timeAgo(p.created_at)}</span></div>
         <div class="actions"><button class="btn btn-sm btn-ghost btn-danger" data-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" data-approve="${esc(p.id)}">Approve</button></div>
       </div>`).join("") : `<div class="empty small">${ICON.check(24)}No pending requests</div>`;
     return `<div class="team-sec"><div class="sec-label"><span>Join requests</span><span class="mono-count ${pend.length ? "warn" : ""}">${String(pend.length).padStart(2, "0")} PENDING</span></div>${reqs}</div>
       <div class="team-sec"><div class="sec-label"><span>Members</span><span class="mono-count">${String(people.length).padStart(2, "0")} ACTIVE</span></div>${row(6)}
-        <div class="member-list">${people.map((p) => { const open = S.tasks.filter((t) => t.assignee_id === p.id && t.status !== "done").length; return `<div class="person">${avatar(displayName(p))}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === S.profile.id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · <span class="mono">${open} open</span></span></div></div>`; }).join("")}</div></div>`;
+        <div class="member-list">${people.map((p) => { const open = S.tasks.filter((t) => t.assignee_id === p.id && t.status !== "done").length; return `<div class="person">${avatarOf(p)}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === S.profile.id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · <span class="mono">${open} open</span></span></div></div>`; }).join("")}</div></div>`;
   }
   return `<div class="team-sec"><div class="sec-label"><span>Team ${TEAM_NAME}</span><span class="mono-count">${String(people.length).padStart(2, "0")} MEMBERS</span></div>
-    ${people.map((p) => `<div class="person"><span class="av-ring">${avatar(displayName(p))}</span><div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === me().id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"}</span></div></div>`).join("")}</div>`;
+    ${people.map((p) => `<div class="person"><span class="av-ring">${avatarOf(p)}</span><div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === me().id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"}</span></div></div>`).join("")}</div>`;
 }
 function recentRegion() {
   const pool = adminView() ? S.tasks : myTasks();
@@ -1070,7 +1087,7 @@ function recentRegion() {
     else if (t.status === "done" && ts(t.completed_at) >= stamp(t) - 1000) badge = `<span class="badge badge-done">Done</span>`;
     else if (ts(t.status_updated_at) === stamp(t) && t.status === "in_progress") badge = `<span class="badge badge-ip">Started</span>`;
     else badge = `<span class="badge badge-muted">${Math.abs(ts(t.edited_at) - ts(t.created_at)) > 5000 ? "Edited" : "Assigned"}</span>`;
-    const who = adminView() ? `<span class="rc-who">${esc(firstName(profileName(t.assignee_id)))}</span>` : "";
+    const who = adminView() ? `<span class="rc-who">${avatar(profileName(t.assignee_id), "avatar-xs", profileById(t.assignee_id)?.avatar_url)}${esc(firstName(profileName(t.assignee_id)))}</span>` : "";
     return `<div class="rc-item">${badge}<span class="rc-title">${esc(t.title)}</span>${who}<span class="mono rc-time">${timeAgo(new Date(stamp(t)).toISOString())}</span></div>`;
   }).join("")}</div>`;
 }
@@ -1479,7 +1496,7 @@ function requestsRegion() {
   const pend = S.profiles.filter((p) => p.status === "pending");
   if (!pend.length) return `<div class="empty">${ICON.check(26)}No pending requests</div>`;
   return pend.map((p) => `
-    <div class="person" data-pid="${esc(p.id)}">${avatar(displayName(p))}
+    <div class="person" data-pid="${esc(p.id)}">${avatarOf(p)}
       <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span>Requested ${timeAgo(p.created_at)}</span></div>
       <div class="actions"><button class="btn btn-sm btn-ghost btn-danger" data-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" data-approve="${esc(p.id)}">Approve</button></div>
     </div>`).join("");
@@ -1494,7 +1511,8 @@ function membersRegion() {
       : `<button class="btn btn-sm btn-ghost btn-danger" data-revoke="${esc(p.id)}">Revoke</button>`;
     const you = p.id === S.profile.id ? ` <span class="you-tag">you</span>` : "";
     const rename = `<button class="icon-btn rename-btn" data-rename="${esc(p.id)}" aria-label="Rename ${esc(displayName(p))}" title="Edit name">${ICON.edit(15)}</button>`;
-    return `<div class="person" data-pid="${esc(p.id)}">${avatar(displayName(p))}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${you}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · ${open} open task${open === 1 ? "" : "s"}${p.last_seen_at ? " · seen " + timeAgo(p.last_seen_at) : ""}</span></div><div class="actions" style="align-items:center">${rename}${right}</div></div>`;
+    const rmPhoto = p.avatar_url && p.id !== S.profile.id ? `<button class="icon-btn rename-btn" data-rmphoto="${esc(p.id)}" aria-label="Remove ${esc(displayName(p))}'s photo" title="Remove photo">${ICON.imageOff(15)}</button>` : "";
+    return `<div class="person" data-pid="${esc(p.id)}">${avatarOf(p)}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${you}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · ${open} open task${open === 1 ? "" : "s"}${p.last_seen_at ? " · seen " + timeAgo(p.last_seen_at) : ""}</span></div><div class="actions" style="align-items:center">${rmPhoto}${rename}${right}</div></div>`;
   }).join("");
 }
 function allTasksRegion() {
@@ -1509,7 +1527,7 @@ function allTasksRegion() {
       const nm = profileName(t.assignee_id);
       return `<tr data-tid="${esc(t.id)}">
         <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}</span></td>
-        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm")}${esc(firstName(nm))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
         <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
         <td class="hide-m"><span style="display:inline-flex;align-items:center;gap:6px"><span class="dot dot-${t.priority}"></span>${PRIORITY_LABEL[t.priority]}</span></td>
@@ -1594,6 +1612,14 @@ async function onContentClick(e) {
   const t = e.target;
   const rn = t.closest("[data-rename]");
   if (rn) return openNameModal(rn.dataset.rename);
+  const rmp = t.closest("[data-rmphoto]");
+  if (rmp) {
+    const p = S.profiles.find((x) => x.id === rmp.dataset.rmphoto);
+    if (!p) return;
+    if (!(await confirmDialog(`Remove ${firstName(displayName(p))}'s photo?`, "Their initials will show instead. They can upload a new photo any time.", "Remove photo", true))) return;
+    await removePhoto(p.id);
+    return;
+  }
   const approve = t.closest("[data-approve]");
   if (approve) {
     const p = S.profiles.find((x) => x.id === approve.dataset.approve);
@@ -1736,7 +1762,8 @@ function openNameModal(id) {
   const title = self ? "Your profile" : `Rename ${firstName(displayName(p))}`;
   openModal(title, `
     <form class="inline-form" data-name-form novalidate>
-      <div class="profile-head">${avatar(displayName(p), "avatar-lg")}<div><strong data-preview-name>${esc(displayName(p))}</strong><span>${self ? "This is how your team sees you" : "Shown to everyone on the team"}</span></div></div>
+      <div class="profile-head"><span class="av-ring av-hero" data-photo-preview>${avatarOf(p, "avatar-xl")}</span><div><strong data-preview-name>${esc(displayName(p))}</strong><span>${self ? "This is how your team sees you" : "Shown to everyone on the team"}</span></div></div>
+      ${photoSectionHtml(p, self)}
       <label class="field"><span class="field-row"><span>Display name</span><span class="count-hint" data-count>${current.length}/40</span></span>
         <input class="input" name="display_name" maxlength="40" autocomplete="name" placeholder="e.g. Jordan Lee" value="${esc(current)}" required></label>
       <div class="form-error" data-err></div>
@@ -1749,9 +1776,10 @@ function openNameModal(id) {
       const v = input.value.trim();
       $("[data-count]", m).textContent = `${input.value.length}/40`;
       prev.textContent = v || displayName(p);
-      $(".avatar", m).textContent = initials(v || displayName(p));
+      $$(".av-ini", $("[data-photo-preview]", m)).forEach((el) => { el.textContent = initials(v || displayName(p)); });
       $("[data-err]", f).textContent = "";
     });
+    bindPhotoSection(m, p, self);
     setTimeout(() => { input.focus(); input.select(); }, 60);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1777,6 +1805,296 @@ function openNameModal(id) {
       }
     });
   });
+}
+
+/* ==========================================================
+   Profile photos: pick / drop → square crop → 256px WebP → upload
+   ========================================================== */
+const PHOTO_IN_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const PHOTO_IN_MAX = 10 * 1024 * 1024; // raw pick limit; the upload itself is resized well under 2 MB
+const PHOTO_OUT = 256;
+const PHOTO_TARGET = 200 * 1024;
+
+// Push a photo change into local state and every place avatars render.
+function applyAvatar(id, url) {
+  const inList = S.profiles.find((x) => x.id === id);
+  if (inList) inList.avatar_url = url;
+  if (S.profile && S.profile.id === id) S.profile.avatar_url = url;
+  refreshChrome();
+  refreshRegions();
+  const p = profileById(id);
+  if (p) $$(`[data-photo-for="${CSS.escape(id)}"] [data-photo-preview]`).forEach((el) => { el.innerHTML = avatarOf(p, "avatar-xl"); });
+}
+async function removePhoto(id) {
+  try {
+    await S.backend.removeAvatar(id);
+    applyAvatar(id, null);
+    toast("Photo removed");
+    return true;
+  } catch (err) {
+    toast(err.message || "Couldn't remove the photo.", "err");
+    return false;
+  }
+}
+
+function photoSectionHtml(p, self) {
+  if (!self && !(isAdmin() && p.avatar_url)) return "";
+  const has = !!p.avatar_url;
+  if (!self) {
+    return `<div class="photo-zone" data-photo-zone>
+      <div class="pz-row"><span class="pz-ico">${ICON.image(18)}</span><div class="pz-text"><strong>Profile photo</strong><span>Remove it if it isn't appropriate for the team.</span></div>
+      <div class="pz-actions"><button type="button" class="btn btn-sm btn-ghost btn-danger" data-photo-remove>${ICON.imageOff(14)} Remove photo</button></div></div>
+    </div>`;
+  }
+  return `<div class="photo-zone" data-photo-zone>
+    <div class="pz-pick" data-photo-pick>
+      <div class="pz-row"><span class="pz-ico">${ICON.image(18)}</span><div class="pz-text"><strong>Profile photo</strong><span>PNG, JPEG, WebP or GIF · drag one here</span></div>
+        <div class="pz-actions">
+          <label class="btn btn-sm btn-primary pz-upload">${ICON.upload(14)} <span>${has ? "Change photo" : "Upload photo"}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-photo-input hidden></label>
+          ${has ? `<button type="button" class="btn btn-sm btn-ghost btn-danger" data-photo-remove>Remove photo</button>` : ""}
+        </div>
+      </div>
+    </div>
+    <div class="pz-crop" data-photo-crop hidden>
+      <div class="crop-wrap">
+        <div class="crop-stage" data-crop-stage tabindex="0" aria-label="Drag to position your photo. Arrow keys nudge, plus and minus zoom.">
+          <img class="crop-img" alt="" draggable="false" data-crop-img>
+          <div class="crop-mask" aria-hidden="true"></div>
+        </div>
+        <div class="crop-side">
+          <span class="crop-label mono">PREVIEW</span>
+          <canvas class="crop-preview" width="112" height="112" data-crop-preview aria-label="Circular preview"></canvas>
+          <span class="crop-tip">Drag to position</span>
+        </div>
+      </div>
+      <label class="crop-zoom"><span class="mono">ZOOM</span><input type="range" min="1" max="4" step="0.01" value="1" data-crop-zoom aria-label="Zoom"></label>
+      <div class="pz-progress" data-photo-progress hidden><div class="pz-bar"><span data-photo-bar></span></div><span class="mono" data-photo-step>Processing…</span></div>
+      <div class="form-error" data-photo-err></div>
+      <div class="form-actions"><button type="button" class="btn" data-crop-cancel>Cancel</button><button type="button" class="btn btn-primary" data-crop-save>Save photo</button></div>
+    </div>
+    <div class="form-error" data-photo-err-pick></div>
+  </div>`;
+}
+
+function loadImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ img, url });
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That image couldn't be opened. Try a different file.")); };
+    img.src = url;
+  });
+}
+const canvasToBlob = (c, type, q) => new Promise((r) => c.toBlob((b) => r(b), type, q));
+// Encode the crop as WebP (JPEG when the browser can't), stepping quality down until it's under ~200 KB.
+async function encodeAvatar(canvas) {
+  for (const type of ["image/webp", "image/jpeg"]) {
+    let last = null;
+    for (const q of [0.9, 0.82, 0.72, 0.6, 0.5]) {
+      const b = await canvasToBlob(canvas, type, q);
+      if (!b || b.type !== type) break; // unsupported encoder: fall through to JPEG
+      last = b;
+      if (b.size <= PHOTO_TARGET) break;
+    }
+    if (last) return { blob: last, type, ext: type === "image/webp" ? "webp" : "jpg" };
+  }
+  throw new Error("Your browser couldn't process that image.");
+}
+
+function bindPhotoSection(m, p, self) {
+  const zone = $("[data-photo-zone]", m);
+  if (!zone) return;
+  const head = $("[data-photo-preview]", m);
+  if (head) head.closest(".profile-head").dataset.photoFor = p.id;
+  const removeBtn = () => $("[data-photo-remove]", zone);
+  const wireRemove = () => {
+    const rb = removeBtn();
+    if (!rb) return;
+    rb.addEventListener("click", async () => {
+      if (!self && !(await confirmDialog(`Remove ${firstName(displayName(p))}'s photo?`, "Their initials will show instead.", "Remove photo", true))) return;
+      setBusy(rb, true, "Removing…");
+      const ok = await removePhoto(p.id);
+      if (!m.isConnected) return;
+      if (ok) {
+        if (self) rerenderPick(); else zone.remove();
+      } else setBusy(rb, false);
+    });
+  };
+  wireRemove();
+  if (!self) return;
+
+  const pick = $("[data-photo-pick]", zone);
+  const crop = $("[data-photo-crop]", zone);
+  const stage = $("[data-crop-stage]", zone);
+  const imgEl = $("[data-crop-img]", zone);
+  const zoomEl = $("[data-crop-zoom]", zone);
+  const prevC = $("[data-crop-preview]", zone);
+  const errPick = $("[data-photo-err-pick]", zone);
+  const errCrop = $("[data-photo-err]", zone);
+  const st = { img: null, url: null, size: 0, base: 1, z: 1, x: 0, y: 0, busy: false };
+
+  function rerenderPick() {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = photoSectionHtml(profileById(p.id) || p, true);
+    const fresh = $("[data-photo-pick]", tmp);
+    pick.innerHTML = fresh.innerHTML;
+    wireInput();
+    wireRemove();
+  }
+  function wireInput() {
+    const input = $("[data-photo-input]", zone);
+    input.addEventListener("change", () => { const f = input.files && input.files[0]; input.value = ""; if (f) startCrop(f); });
+  }
+  wireInput();
+
+  // Drag-and-drop onto the photo area (and the big preview).
+  const dropTargets = [zone, head].filter(Boolean);
+  let depth = 0;
+  dropTargets.forEach((el) => {
+    el.addEventListener("dragenter", (e) => { if (st.busy || !e.dataTransfer?.types?.includes("Files")) return; e.preventDefault(); depth++; zone.classList.add("drag-on"); });
+    el.addEventListener("dragover", (e) => { if (st.busy || !e.dataTransfer?.types?.includes("Files")) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    el.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (!depth) zone.classList.remove("drag-on"); });
+    el.addEventListener("drop", (e) => {
+      if (st.busy) return;
+      e.preventDefault(); depth = 0; zone.classList.remove("drag-on");
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) startCrop(f);
+    });
+  });
+
+  function clamp() {
+    const k = st.base * st.z;
+    const w = st.img.naturalWidth * k, h = st.img.naturalHeight * k;
+    st.x = Math.min(0, Math.max(st.size - w, st.x));
+    st.y = Math.min(0, Math.max(st.size - h, st.y));
+  }
+  function draw() {
+    if (!st.img) return;
+    clamp();
+    const k = st.base * st.z;
+    imgEl.style.width = st.img.naturalWidth * k + "px";
+    imgEl.style.height = st.img.naturalHeight * k + "px";
+    imgEl.style.transform = `translate(${st.x}px, ${st.y}px)`;
+    const ctx = prevC.getContext("2d");
+    const P = prevC.width;
+    ctx.clearRect(0, 0, P, P);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(P / 2, P / 2, P / 2, 0, Math.PI * 2); ctx.clip();
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(st.img, -st.x / k, -st.y / k, st.size / k, st.size / k, 0, 0, P, P);
+    ctx.restore();
+  }
+  function setZoom(z, cx = st.size / 2, cy = st.size / 2) {
+    z = Math.min(4, Math.max(1, z));
+    const k0 = st.base * st.z, k1 = st.base * z;
+    // Keep the point under (cx, cy) fixed while zooming.
+    st.x = cx - ((cx - st.x) / k0) * k1;
+    st.y = cy - ((cy - st.y) / k0) * k1;
+    st.z = z; zoomEl.value = String(z);
+    draw();
+  }
+  function showErr(el, msg) { el.textContent = msg; if (!reduced()) el.animate([{ transform: "translateX(-4px)" }, { transform: "translateX(4px)" }, { transform: "none" }], { duration: 220 }); }
+
+  async function startCrop(file) {
+    errPick.textContent = ""; errCrop.textContent = "";
+    if (!PHOTO_IN_TYPES.includes(file.type)) return showErr(errPick, "That file type isn't supported. Use PNG, JPEG, WebP or GIF.");
+    if (file.size > PHOTO_IN_MAX) return showErr(errPick, "That photo is too big. Pick one under 10 MB.");
+    let loaded;
+    try { loaded = await loadImageFromFile(file); } catch (err) { return showErr(errPick, err.message); }
+    if (st.url) URL.revokeObjectURL(st.url);
+    st.img = loaded.img; st.url = loaded.url;
+    imgEl.src = loaded.url;
+    pick.hidden = true; crop.hidden = false;
+    if (!reduced()) crop.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE });
+    st.size = stage.clientWidth || 220;
+    st.base = st.size / Math.min(st.img.naturalWidth, st.img.naturalHeight);
+    st.z = 1; zoomEl.value = "1";
+    st.x = (st.size - st.img.naturalWidth * st.base) / 2;
+    st.y = (st.size - st.img.naturalHeight * st.base) / 2;
+    draw();
+    stage.focus({ preventScroll: true });
+  }
+  function endCrop() {
+    crop.hidden = true; pick.hidden = false;
+    if (st.url) URL.revokeObjectURL(st.url);
+    st.img = null; st.url = null; imgEl.removeAttribute("src");
+    $("[data-photo-progress]", zone).hidden = true;
+  }
+
+  // Drag to position (mouse, pen and touch).
+  let drag = null;
+  stage.addEventListener("pointerdown", (e) => {
+    if (!st.img || st.busy) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: st.x, oy: st.y };
+    stage.setPointerCapture(e.pointerId); stage.classList.add("grabbing");
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    st.x = drag.ox + (e.clientX - drag.x); st.y = drag.oy + (e.clientY - drag.y); draw();
+  });
+  const endDrag = () => { drag = null; stage.classList.remove("grabbing"); };
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
+  stage.addEventListener("wheel", (e) => {
+    if (!st.img) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    setZoom(st.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener("keydown", (e) => {
+    if (!st.img) return;
+    const step = e.shiftKey ? 20 : 6;
+    const mv = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+    if (mv) { e.preventDefault(); st.x += mv[0]; st.y += mv[1]; draw(); return; }
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); setZoom(st.z + 0.1); }
+    if (e.key === "-") { e.preventDefault(); setZoom(st.z - 0.1); }
+    if (e.key === "Enter") { e.preventDefault(); save(); }
+  });
+  zoomEl.addEventListener("input", () => setZoom(parseFloat(zoomEl.value)));
+  $("[data-crop-cancel]", zone).addEventListener("click", () => { if (!st.busy) endCrop(); });
+  $("[data-crop-save]", zone).addEventListener("click", () => save());
+
+  const prog = (pct, label) => {
+    const box = $("[data-photo-progress]", zone);
+    box.hidden = false;
+    $("[data-photo-bar]", zone).style.width = pct + "%";
+    $("[data-photo-step]", zone).textContent = label;
+  };
+  async function save() {
+    if (!st.img || st.busy) return;
+    st.busy = true; errCrop.textContent = "";
+    const btn = $("[data-crop-save]", zone);
+    setBusy(btn, true, "Saving…");
+    $("[data-crop-cancel]", zone).disabled = true;
+    try {
+      prog(15, "Processing…");
+      const k = st.base * st.z;
+      const c = document.createElement("canvas");
+      c.width = c.height = PHOTO_OUT;
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(st.img, -st.x / k, -st.y / k, st.size / k, st.size / k, 0, 0, PHOTO_OUT, PHOTO_OUT);
+      const { blob, type, ext } = await encodeAvatar(c);
+      prog(45, "Uploading…");
+      const url = await S.backend.uploadAvatar(blob, { contentType: type, ext });
+      prog(90, "Saving…");
+      applyAvatar(p.id, url);
+      prog(100, "Done");
+      toast("Photo updated");
+      if (!m.isConnected) return;
+      endCrop();
+      rerenderPick();
+      const hero = $("[data-photo-preview]", m);
+      if (hero) { hero.innerHTML = avatarOf(profileById(p.id) || p, "avatar-xl"); if (!reduced()) hero.animate([{ transform: "scale(.9)" }, { transform: "scale(1.04)" }, { transform: "none" }], { duration: 420, easing: EASE }); }
+    } catch (err) {
+      $("[data-photo-progress]", zone).hidden = true;
+      showErr(errCrop, err.message || "Couldn't save the photo.");
+    } finally {
+      st.busy = false;
+      setBusy(btn, false);
+      const cb = $("[data-crop-cancel]", zone); if (cb) cb.disabled = false;
+    }
+  }
 }
 
 function openEditTask(id) {
