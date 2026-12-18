@@ -2,7 +2,13 @@
 import { createBackend, localDateStr } from "./data.js";
 import { playIntro, prefersReducedMotion } from "./intro.js";
 import { mountCalculator, moveIndicator, gearRatio, fmtNum } from "./calc.js";
-import { ADMIN_EMAIL, TEAM_NAME } from "./config.js";
+import * as CFG from "./config.js";
+const { ADMIN_EMAIL, TEAM_NAME } = CFG;
+// Look variant: "tech" (default) or "soft" (plain labels, no gauge ticks). Set LOOK in config.js.
+const SOFT = CFG.LOOK === "soft";
+const L = (tech, soft) => (SOFT ? soft : tech);
+const SL = SOFT ? "" : `<span class="slash">//</span> `;
+const cnt = (n, word) => (SOFT ? `${n} ${word.toLowerCase()}` : `${String(n).padStart(2, "0")} ${word}`);
 
 /* ==========================================================
    Icons (inline SVG)
@@ -42,7 +48,7 @@ const ICON = {
 };
 // Gear-inspired logo mark: an 8-tooth gear with a hub.
 const LOGO_MARK = (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.6 2h2.8l.5 2.4a7.8 7.8 0 0 1 1.9.8l2-1.4 2 2-1.4 2c.3.6.6 1.2.8 1.9l2.4.5v2.8l-2.4.5a7.8 7.8 0 0 1-.8 1.9l1.4 2-2 2-2-1.4c-.6.3-1.2.6-1.9.8l-.5 2.4h-2.8l-.5-2.4a7.8 7.8 0 0 1-1.9-.8l-2 1.4-2-2 1.4-2a7.8 7.8 0 0 1-.8-1.9L2 13.4v-2.8l2.4-.5c.2-.7.5-1.3.8-1.9l-1.4-2 2-2 2 1.4c.6-.3 1.2-.6 1.9-.8z"/><circle cx="12" cy="12" r="3.4" fill="var(--logo-hub, var(--accent))"/><path fill="none" stroke="var(--accent)" stroke-width="1.6" d="M12 12l3-3" opacity=".0"/></svg>`;
-const logoHtml = (team = true) => `<span class="logo"><span class="logo-mark">${LOGO_MARK(22)}</span><span class="logo-text"><span class="logo-word">Torque</span>${team ? `<span class="logo-team">SYS · TEAM ${TEAM_NAME}</span>` : ""}</span></span>`;
+const logoHtml = (team = true) => `<span class="logo"><span class="logo-mark">${LOGO_MARK(22)}</span><span class="logo-text"><span class="logo-word">Torque</span>${team ? `<span class="logo-team">${L("SYS · TEAM ", "Team ")}${TEAM_NAME}</span>` : ""}</span></span>`;
 
 /* ==========================================================
    Utilities
@@ -551,10 +557,10 @@ function notifCount() {
   return changes + pend;
 }
 const PAGE_META = {
-  tasks: ["// TASKS", "My tasks", "Everything assigned to you, grouped by when it's due"],
-  calc: ["// CALC", "Calculator", "Quick math and robotics helpers"],
-  team: ["// TEAM", "Team", `Manage members and assignments for ${TEAM_NAME}`],
-  events: ["// EVENTS", "Events & announcements", "What's coming up for the team"],
+  tasks: [L("// TASKS", "Tasks"), "My tasks", "Everything assigned to you, grouped by when it's due"],
+  calc: [L("// CALC", "Tools"), "Calculator", "Quick math and robotics helpers"],
+  team: [L("// TEAM", "Team"), "Team", `Manage members and assignments for ${TEAM_NAME}`],
+  events: [L("// EVENTS", "Events"), "Events & announcements", "What's coming up for the team"],
 };
 function topbarHtml() {
   const p = me();
@@ -1002,10 +1008,10 @@ function homeTasksRegion() {
   if (!list.length) return `<div class="empty">${ICON.check(26)}<div><strong style="color:var(--text)">All caught up</strong></div><div>Every task assigned to you is done.</div></div>`;
   return `<div class="task-list compact-list">${list.map((t) => taskCardHtml(t, true)).join("")}</div>`;
 }
-function taskCountRegion() { const n = unfinished().length; return `<span class="mono-count">${String(n).padStart(2, "0")} OPEN</span>`; }
+function taskCountRegion() { const n = unfinished().length; return `<span class="mono-count">${cnt(n, "OPEN")}</span>`; }
 function gaugeHtml(done, total) {
   const R = 52, C = 2 * Math.PI * R;
-  const ticks = Array.from({ length: 48 }, (_, i) => {
+  const ticks = SOFT ? "" : Array.from({ length: 48 }, (_, i) => {
     const a = (i / 48) * Math.PI * 2 - Math.PI / 2, major = i % 6 === 0;
     const r1 = 63, r2 = major ? 70 : 67;
     return `<line x1="${(75 + Math.cos(a) * r1).toFixed(2)}" y1="${(75 + Math.sin(a) * r1).toFixed(2)}" x2="${(75 + Math.cos(a) * r2).toFixed(2)}" y2="${(75 + Math.sin(a) * r2).toFixed(2)}" class="${major ? "tk major" : "tk"}" data-tick="${i}"/>`;
@@ -1017,7 +1023,7 @@ function gaugeHtml(done, total) {
     <circle cx="75" cy="75" r="${R}" class="g-track"/>
     <circle cx="75" cy="75" r="${R}" class="g-arc" stroke="url(#gaugeGrad)" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(2)}" data-c="${C.toFixed(2)}" data-frac="${frac}" transform="rotate(-90 75 75)"/>
     <text x="75" y="73" class="g-num" text-anchor="middle">${done}<tspan class="g-den">/${total}</tspan></text>
-    <text x="75" y="93" class="g-sub" text-anchor="middle">THIS WEEK</text>
+    <text x="75" y="93" class="g-sub" text-anchor="middle">${L("THIS WEEK", "this week")}</text>
   </svg>`;
 }
 function drawGauge(animate = true) {
@@ -1035,7 +1041,7 @@ function progressRegion() {
   return `<div class="progress-set">
     <div class="gauge-wrap">${gaugeHtml(w.done, w.total)}</div>
     <div class="progress-info">
-      <span class="eyebrow">// WEEKLY OUTPUT</span>
+      <span class="eyebrow">${L("// WEEKLY OUTPUT", "This week")}</span>
       <p class="progress-line">${line}</p>
       <p class="progress-sub">${sub}</p>
       <div class="progress-actions">${adminView() ? `<button class="btn btn-primary btn-glow" data-assign-open>${ICON.plus(16)} Assign task</button>` : ""}<button class="btn" data-nav-go="tasks">View tasks</button></div>
@@ -1055,7 +1061,7 @@ function quickItemHtml(t) {
 function quickRegion() {
   const list = quickList();
   if (!list.length) return `<div class="qc-empty"><span class="qc-empty-icon">${ICON.check(22, 2.4)}</span><strong>All caught up</strong><span>Nothing left to check off.</span></div>`;
-  return `<span class="eyebrow">// QUICK COMPLETE · TOP ${list.length} BY PRIORITY</span><div class="qc-list">${list.map(quickItemHtml).join("")}</div>`;
+  return `<span class="eyebrow">${L(`// QUICK COMPLETE · TOP ${list.length} BY PRIORITY`, `Top ${list.length} by priority`)}</span><div class="qc-list">${list.map(quickItemHtml).join("")}</div>`;
 }
 const catKey = (c) => String(c || "Other").toLowerCase().replace(/[^a-z]+/g, "-");
 function homeTeamRegion() {
@@ -1065,14 +1071,14 @@ function homeTeamRegion() {
     const pend = S.profiles.filter((p) => p.status === "pending");
     const reqs = pend.length ? pend.map((p) => `
       <div class="person req" data-pid="${esc(p.id)}">${avatarOf(p)}
-        <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span class="mono">REQ · ${timeAgo(p.created_at)}</span></div>
+        <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span class="mono">${L("REQ · ", "Requested ")}${timeAgo(p.created_at)}</span></div>
         <div class="actions"><button class="btn btn-sm btn-ghost btn-danger" data-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" data-approve="${esc(p.id)}">Approve</button></div>
       </div>`).join("") : `<div class="empty small">${ICON.check(24)}No pending requests</div>`;
-    return `<div class="team-sec"><div class="sec-label"><span>Join requests</span><span class="mono-count ${pend.length ? "warn" : ""}">${String(pend.length).padStart(2, "0")} PENDING</span></div>${reqs}</div>
-      <div class="team-sec"><div class="sec-label"><span>Members</span><span class="mono-count">${String(people.length).padStart(2, "0")} ACTIVE</span></div>${row(6)}
+    return `<div class="team-sec"><div class="sec-label"><span>Join requests</span><span class="mono-count ${pend.length ? "warn" : ""}">${cnt(pend.length, "PENDING")}</span></div>${reqs}</div>
+      <div class="team-sec"><div class="sec-label"><span>Members</span><span class="mono-count">${cnt(people.length, "ACTIVE")}</span></div>${row(6)}
         <div class="member-list">${people.map((p) => { const open = S.tasks.filter((t) => t.assignee_id === p.id && t.status !== "done").length; return `<div class="person">${avatarOf(p)}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === S.profile.id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · <span class="mono">${open} open</span></span></div></div>`; }).join("")}</div></div>`;
   }
-  return `<div class="team-sec"><div class="sec-label"><span>Team ${TEAM_NAME}</span><span class="mono-count">${String(people.length).padStart(2, "0")} MEMBERS</span></div>
+  return `<div class="team-sec"><div class="sec-label"><span>Team ${TEAM_NAME}</span><span class="mono-count">${cnt(people.length, "MEMBERS")}</span></div>
     ${people.map((p) => `<div class="person"><span class="av-ring">${avatarOf(p)}</span><div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${p.id === me().id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"}</span></div></div>`).join("")}</div>`;
 }
 function recentRegion() {
@@ -1105,8 +1111,8 @@ function miniCalcHtml() {
 }
 function miniOutHtml() {
   const g = gearRatio(+S.mini.drv, +S.mini.dvn, +S.mini.cart);
-  return `<div class="mc-read"><span class="k">RATIO</span><b class="mono">${g ? fmtNum(Math.round(g.ratio * 1000) / 1000) + ":1" : "—"}</b></div>
-    <div class="mc-read"><span class="k">OUTPUT</span><b class="mono">${g ? fmtNum(Math.round(g.outputRpm * 10) / 10) : "—"}<small> RPM</small></b></div>`;
+  return `<div class="mc-read"><span class="k">${L("RATIO", "Ratio")}</span><b class="mono">${g ? fmtNum(Math.round(g.ratio * 1000) / 1000) + ":1" : "—"}</b></div>
+    <div class="mc-read"><span class="k">${L("OUTPUT", "Output")}</span><b class="mono">${g ? fmtNum(Math.round(g.outputRpm * 10) / 10) : "—"}<small> RPM</small></b></div>`;
 }
 function homeHtml() {
   const p = me();
@@ -1116,13 +1122,13 @@ function homeHtml() {
     <div class="np-slot" data-region="nameprompt">${namePromptRegion()}</div>
     <div class="bento">
       <section class="card panel p-tasks" data-stagger aria-labelledby="h-tasks">
-        <div class="panel-head"><h2 id="h-tasks"><span class="slash">//</span> My tasks</h2><span data-region="taskcount">${taskCountRegion()}</span><button class="link-btn view-all" data-nav-go="tasks">View all ${ICON.arrowR(13)}</button></div>
+        <div class="panel-head"><h2 id="h-tasks">${SL}My tasks</h2><span data-region="taskcount">${taskCountRegion()}</span><button class="link-btn view-all" data-nav-go="tasks">View all ${ICON.arrowR(13)}</button></div>
         <div class="panel-body scroll" data-region="hometasks">${homeTasksRegion()}</div>
       </section>
       <section class="card panel p-welcome" data-stagger aria-label="Welcome">
-        ${tick("tl")}${tick("tr")}${tick("bl")}${tick("br")}
+        ${SOFT ? "" : tick("tl") + tick("tr") + tick("bl") + tick("br")}
         <div class="welcome-top">
-          <span class="eyebrow">SYS · ONLINE <span class="live-dot"></span> ${S.viewAsId ? "MEMBER VIEW" : isAdmin() ? "ADMIN" : "MEMBER"}</span>
+          <span class="eyebrow">${SOFT ? `<span class="live-dot"></span> ${S.viewAsId ? "Member view" : isAdmin() ? "Admin" : "Member"} · Team ${TEAM_NAME}` : `SYS · ONLINE <span class="live-dot"></span> ${S.viewAsId ? "MEMBER VIEW" : isAdmin() ? "ADMIN" : "MEMBER"}`}</span>
           <h1 class="greet-title" data-greet>${greeting()}, ${esc(firstName(displayName(p)))}</h1>
           <p class="greet-date mono">${todayLong()}</p>
           <p class="next-up" data-region="nextup">${nextUpRegion()}</p>
@@ -1143,15 +1149,15 @@ function homeHtml() {
         </div>
       </section>
       <section class="card panel p-team" data-stagger aria-labelledby="h-team">
-        <div class="panel-head"><h2 id="h-team"><span class="slash">//</span> ${adminView() ? "Team requests" : "Team"}</h2></div>
+        <div class="panel-head"><h2 id="h-team">${SL}${adminView() ? "Team requests" : "Team"}</h2></div>
         <div class="panel-body scroll" data-region="hometeam">${homeTeamRegion()}</div>
       </section>
       <section class="card panel p-calc" data-stagger aria-labelledby="h-calc">
-        <div class="panel-head"><h2 id="h-calc"><span class="slash">//</span> Gear ratio</h2><span class="mono-count">MINI CALC</span></div>
+        <div class="panel-head"><h2 id="h-calc">${SL}Gear ratio</h2><span class="mono-count">${L("MINI CALC", "Quick calc")}</span></div>
         <div class="panel-body">${miniCalcHtml()}</div>
       </section>
       <section class="card panel p-recent" data-stagger aria-labelledby="h-recent">
-        <div class="panel-head"><h2 id="h-recent"><span class="slash">//</span> Recently changed</h2></div>
+        <div class="panel-head"><h2 id="h-recent">${SL}Recently changed</h2></div>
         <div class="panel-body scroll" data-region="recent">${recentRegion()}</div>
       </section>
     </div>
@@ -1164,7 +1170,7 @@ function tasksViewHtml() {
     <div data-region="banner" data-stagger>${bannerRegion()}</div>
     <div class="stats" data-region="stats" data-stagger>${statsRegion()}</div>
     <section class="card" data-stagger>
-      <div class="card-head"><h2><span class="slash">//</span> Assigned ${S.viewAsId ? "to " + esc(firstName(displayName(p))) : "to you"}</h2>${adminView() ? `<div class="right"><button class="btn btn-sm btn-primary" data-assign-open>${ICON.plus(15)} Assign task</button></div>` : ""}</div>
+      <div class="card-head"><h2>${SL}Assigned ${S.viewAsId ? "to " + esc(firstName(displayName(p))) : "to you"}</h2>${adminView() ? `<div class="right"><button class="btn btn-sm btn-primary" data-assign-open>${ICON.plus(15)} Assign task</button></div>` : ""}</div>
       <div class="card-body" data-region="tasks">${tasksRegion()}</div>
     </section>`;
 }
@@ -1862,12 +1868,12 @@ function photoSectionHtml(p, self) {
           <div class="crop-mask" aria-hidden="true"></div>
         </div>
         <div class="crop-side">
-          <span class="crop-label mono">PREVIEW</span>
+          <span class="crop-label mono">${L("PREVIEW", "Preview")}</span>
           <canvas class="crop-preview" width="112" height="112" data-crop-preview aria-label="Circular preview"></canvas>
           <span class="crop-tip">Drag to position</span>
         </div>
       </div>
-      <label class="crop-zoom"><span class="mono">ZOOM</span><input type="range" min="1" max="4" step="0.01" value="1" data-crop-zoom aria-label="Zoom"></label>
+      <label class="crop-zoom"><span class="mono">${L("ZOOM", "Zoom")}</span><input type="range" min="1" max="4" step="0.01" value="1" data-crop-zoom aria-label="Zoom"></label>
       <div class="pz-progress" data-photo-progress hidden><div class="pz-bar"><span data-photo-bar></span></div><span class="mono" data-photo-step>Processing…</span></div>
       <div class="form-error" data-photo-err></div>
       <div class="form-actions"><button type="button" class="btn" data-crop-cancel>Cancel</button><button type="button" class="btn btn-primary" data-crop-save>Save photo</button></div>

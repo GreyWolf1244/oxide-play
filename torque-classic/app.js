@@ -1,0 +1,1393 @@
+// Torque — UI
+import { createBackend, localDateStr } from "./data.js";
+import { playIntro, prefersReducedMotion } from "./intro.js";
+import { mountCalculator, moveIndicator } from "./calc.js";
+import { ADMIN_EMAIL, TEAM_NAME } from "./config.js";
+
+/* ==========================================================
+   Icons (inline SVG)
+   ========================================================== */
+const svg = (d, s = 18, sw = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  home: (s) => svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>', s),
+  calc: (s) => svg('<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>', s),
+  team: (s) => svg('<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/>', s),
+  sun: (s) => svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', s),
+  moon: (s) => svg('<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>', s),
+  out: (s) => svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>', s),
+  x: (s) => svg('<path d="M18 6 6 18M6 6l12 12"/>', s),
+  check: (s, sw = 2.4) => svg('<path d="M20 6 9 17l-5-5"/>', s, sw),
+  chev: (s) => svg('<path d="m6 9 6 6 6-6"/>', s),
+  bell: (s) => svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', s),
+  edit: (s) => svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', s),
+  trash: (s) => svg('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>', s),
+  plus: (s) => svg('<path d="M12 5v14M5 12h14"/>', s),
+  cal: (s) => svg('<rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/>', s),
+  mega: (s) => svg('<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>', s),
+  clock: (s) => svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', s),
+  alert: (s) => svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>', s),
+  list: (s) => svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', s),
+  sparkle: (s) => svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>', s),
+  user: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>', s),
+  eye: (s) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
+  google: () => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
+  spinner: (s = 16) => `<svg class="spin" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>`,
+};
+// Gear-inspired logo mark: an 8-tooth gear with a hub.
+const LOGO_MARK = (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.6 2h2.8l.5 2.4a7.8 7.8 0 0 1 1.9.8l2-1.4 2 2-1.4 2c.3.6.6 1.2.8 1.9l2.4.5v2.8l-2.4.5a7.8 7.8 0 0 1-.8 1.9l1.4 2-2 2-2-1.4c-.6.3-1.2.6-1.9.8l-.5 2.4h-2.8l-.5-2.4a7.8 7.8 0 0 1-1.9-.8l-2 1.4-2-2 1.4-2a7.8 7.8 0 0 1-.8-1.9L2 13.4v-2.8l2.4-.5c.2-.7.5-1.3.8-1.9l-1.4-2 2-2 2 1.4c.6-.3 1.2-.6 1.9-.8z"/><circle cx="12" cy="12" r="3.4" fill="var(--accent)"/><path fill="none" stroke="var(--accent)" stroke-width="1.6" d="M12 12l3-3" opacity=".0"/></svg>`;
+const logoHtml = (team = true) => `<span class="logo"><span class="logo-mark">${LOGO_MARK(18)}</span><span><span class="logo-word">Torque</span>${team ? `<span class="logo-team" style="display:block;line-height:1.1">Team ${TEAM_NAME}</span>` : ""}</span></span>`;
+
+/* ==========================================================
+   Utilities
+   ========================================================== */
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+const reduced = () => prefersReducedMotion();
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+// Display name: profiles.name, never the email. Fall back to the part before @ only when name is empty,
+// and strip a domain if an email ever ended up stored as a name.
+const emailPrefix = (e) => String(e || "").split("@")[0];
+function displayName(p) {
+  if (!p) return "";
+  let n = String(p.name || "").trim();
+  if (n.includes("@")) n = emailPrefix(n);
+  return n || emailPrefix(p.email) || "Member";
+}
+const cleanName = (n) => { const s = String(n || "").trim(); return s.includes("@") ? emailPrefix(s) : s; };
+// True when the name is still the auto-filled email prefix (or blank / an email).
+function nameLooksAuto(p) {
+  if (!p) return false;
+  const n = String(p.name || "").trim();
+  if (!n || n.includes("@")) return true;
+  const pre = emailPrefix(p.email).toLowerCase();
+  return !!pre && n.toLowerCase() === pre;
+}
+const firstName = (n) => (String(n || "").trim().split(/\s+/)[0] || "there");
+const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "?";
+const AV = [["#2563eb", "#7c3aed"], ["#0891b2", "#2563eb"], ["#16a34a", "#0d9488"], ["#ea580c", "#db2777"], ["#9333ea", "#c026d3"], ["#0f766e", "#65a30d"], ["#e11d48", "#f97316"]];
+function avatar(name, cls = "") {
+  let h = 0; for (const c of String(name || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const [a, b] = AV[h % AV.length];
+  return `<span class="avatar ${cls}" style="--av1:${a};--av2:${b}">${esc(initials(name))}</span>`;
+}
+const CATEGORIES = ["Build", "Code", "Notebook", "Drive practice", "Other"];
+const STATUS_LABEL = { todo: "To do", in_progress: "In progress", done: "Done" };
+const PRIORITY_LABEL = { low: "Low", normal: "Normal", high: "High" };
+
+function parseDate(ds) { if (!ds) return null; const [y, m, d] = ds.split("-").map(Number); return new Date(y, m - 1, d); }
+function daysUntil(ds) {
+  const d = parseDate(ds); if (!d) return null;
+  const t = parseDate(localDateStr());
+  return Math.round((d - t) / 86400000);
+}
+function relDue(ds, done = false) {
+  const n = daysUntil(ds);
+  if (n === null) return { text: "No due date", cls: "", n: null };
+  const d = parseDate(ds);
+  const wd = d.toLocaleDateString("en-US", { weekday: "short" });
+  const md = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  let text;
+  if (n < -1) text = `Overdue by ${-n} days`;
+  else if (n === -1) text = "Due yesterday";
+  else if (n === 0) text = "Due today";
+  else if (n === 1) text = "Due tomorrow";
+  else if (n < 7) text = `Due ${wd}`;
+  else text = `Due ${md}`;
+  if (done) return { text: `Was due ${md}`, cls: "", n };
+  return { text, cls: n < 0 ? "due-overdue" : n <= 3 ? "due-soon" : "", n };
+}
+function timeAgo(iso) {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+const todayLong = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+/* ==========================================================
+   Theme
+   ========================================================== */
+function getTheme() { return document.documentElement.getAttribute("data-theme") || "light"; }
+function setTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  try { localStorage.setItem("torque-theme", t); } catch (_) {}
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = t === "dark" ? "#0b0c0f" : "#f6f7f9";
+  $$("[data-theme-icon]").forEach((el) => (el.innerHTML = t === "dark" ? ICON.sun(17) : ICON.moon(17)));
+  $$("[data-theme-label]").forEach((el) => (el.textContent = t === "dark" ? "Light mode" : "Dark mode"));
+}
+const toggleTheme = () => setTheme(getTheme() === "dark" ? "light" : "dark");
+
+/* ==========================================================
+   Toasts & modals
+   ========================================================== */
+function toast(msg, type = "ok") {
+  const host = $("#toasts");
+  const el = document.createElement("div");
+  el.className = "toast" + (type === "err" ? " err" : "");
+  el.innerHTML = `<span class="ti">${type === "err" ? ICON.x(12) : ICON.check(12, 3)}</span><span>${esc(msg)}</span>`;
+  host.appendChild(el);
+  const inKf = reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateX(28px) scale(.98)" }, { opacity: 1, transform: "none" }];
+  el.animate(inKf, { duration: 320, easing: EASE });
+  setTimeout(() => {
+    const out = el.animate(reduced() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(28px)" }], { duration: 260, easing: "ease-in", fill: "forwards" });
+    out.onfinish = () => el.remove();
+  }, type === "err" ? 4200 : 2800);
+}
+
+function openModal(title, bodyHtml, onMount) {
+  const host = $("#modal-root");
+  const back = document.createElement("div");
+  back.className = "modal-back";
+  back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close aria-label="Close">${ICON.x(18)}</button></div><div class="modal-body">${bodyHtml}</div></div>`;
+  host.appendChild(back);
+  const modal = $(".modal", back);
+  back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+  if (!reduced()) modal.animate([{ opacity: 0, transform: "translateY(10px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: EASE });
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    document.removeEventListener("keydown", onEsc);
+    const a = back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-in", fill: "forwards" });
+    if (!reduced()) modal.animate([{ transform: "none" }, { transform: "translateY(6px) scale(.98)" }], { duration: 160, fill: "forwards" });
+    a.onfinish = () => back.remove();
+  };
+  const onEsc = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onEsc);
+  back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+  $$("[data-close]", back).forEach((b) => b.addEventListener("click", close));
+  onMount && onMount(modal, close);
+  const f = $("input, textarea, select, button.btn-primary", modal);
+  if (f) setTimeout(() => f.focus(), 50);
+  return close;
+}
+function confirmDialog(title, text, okLabel = "Confirm", danger = false) {
+  return new Promise((resolve) => {
+    let answered = false;
+    openModal(title, `<p style="color:var(--text-2);margin-bottom:18px">${esc(text)}</p><div class="form-actions"><button class="btn" data-close>Cancel</button><button class="btn ${danger ? "btn-primary" : "btn-primary"}" data-ok style="${danger ? "background:var(--danger)" : ""}">${esc(okLabel)}</button></div>`, (m, close) => {
+      $("[data-ok]", m).addEventListener("click", () => { answered = true; resolve(true); close(); });
+      const obs = new MutationObserver(() => { if (!m.isConnected) { obs.disconnect(); if (!answered) resolve(false); } });
+      obs.observe($("#modal-root"), { childList: true });
+    });
+  });
+}
+function setBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.innerHTML = `${ICON.spinner(15)} ${label || ""}`; }
+  else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
+}
+function fadeUp(els, base = 0, step = 60) {
+  if (reduced()) { els.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: "backwards" })); return; }
+  els.forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 560, delay: base + i * step, easing: EASE, fill: "backwards" }));
+}
+
+/* ==========================================================
+   State
+   ========================================================== */
+const S = {
+  backend: null,
+  user: null,
+  profile: null,
+  profiles: [],
+  tasks: [],
+  announcements: [],
+  events: [],
+  view: "home",
+  viewAsId: null,
+  prevSeen: null,
+  changes: new Map(), // task id -> "new" | "updated"
+  known: new Map(), // task id -> edited_at, for live change detection
+  bannerDismissed: false,
+  openTaskId: null,
+  teamFilter: { member: "", status: "" },
+  calc: null,
+  timers: [],
+  unsub: null,
+  pollTimer: null,
+  authTab: "signin",
+};
+const root = () => $("#root");
+const isDemo = () => S.backend && S.backend.mode === "demo";
+const isAdmin = () => S.profile && S.profile.role === "admin" && S.profile.status === "approved";
+const adminView = () => isAdmin() && !S.viewAsId;
+const me = () => (S.viewAsId ? S.profiles.find((p) => p.id === S.viewAsId) : S.profile) || S.profile;
+const myTasks = () => S.tasks.filter((t) => t.assignee_id === me().id);
+const profileName = (id) => { const p = S.profiles.find((x) => x.id === id); return p ? displayName(p) : "Unassigned"; };
+const demoPill = () => (isDemo() ? `<span class="pill-demo" title="${esc(S.backend.reason || "Demo mode")}">Demo</span>` : "");
+
+function stopLive() {
+  S.timers.forEach(clearInterval); S.timers = [];
+  if (S.unsub) { S.unsub(); S.unsub = null; }
+  if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; }
+  if (S.calc) { S.calc.destroy(); S.calc = null; }
+}
+
+/* ==========================================================
+   Boot & routing
+   ========================================================== */
+async function boot() {
+  root().innerHTML = `<div class="boot">${ICON.spinner(22)}</div>`;
+  S.backend = await createBackend();
+  if (isDemo()) console.info("[Torque] Demo mode:", S.backend.reason);
+  S.backend.onAuthChange((evt) => {
+    // Sign-in is routed explicitly by the auth form; here we only react to sign-out
+    // (including sign-out from another tab or an expired session).
+    if (evt === "SIGNED_OUT") { stopLive(); S.profile = null; S.user = null; S.viewAsId = null; renderAuth(); }
+    else if (evt === "PASSWORD_RECOVERY") { stopLive(); renderSetPassword(); }
+  });
+  await route();
+}
+
+let routing = null;
+function route() {
+  if (!routing) routing = doRoute().finally(() => { routing = null; });
+  return routing;
+}
+async function doRoute() {
+  stopLive();
+  try {
+    S.user = await S.backend.getUser();
+    if (isDemo() && new URLSearchParams(location.search).get("recovery") === "1") return renderSetPassword(); // demo preview
+    if (S.user && S.backend.isRecovery && S.backend.isRecovery()) return renderSetPassword();
+    if (!S.user) { const ue = S.backend.urlError; S.backend.urlError = ""; return renderAuth(ue ? `That link didn't work: ${ue}. Request a new one below.` : ""); }
+    let p = await S.backend.getMyProfile();
+    // The profile row is created by a trigger at sign-up; give it a moment.
+    for (let i = 0; !p && i < 4; i++) { await new Promise((r) => setTimeout(r, 700)); p = await S.backend.getMyProfile(); }
+    if (!p) throw new Error("Your profile couldn't be loaded. Try signing in again.");
+    S.profile = p;
+    if (p.status === "approved") return enterApp();
+    if (p.status === "denied") return renderDenied();
+    return renderPending();
+  } catch (err) {
+    console.error(err);
+    renderAuth(err.message);
+  }
+}
+
+/* ==========================================================
+   Auth screen
+   ========================================================== */
+function renderAuth(errorMsg = "") {
+  stopLive();
+  const signup = S.authTab === "signup";
+  root().innerHTML = `
+  <div class="auth">
+    <div class="auth-grid"></div>
+    <div class="auth-top">${demoPill()}<button class="icon-btn" data-theme-toggle aria-label="Toggle theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span></button></div>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo-mark">${LOGO_MARK(26)}</span>
+        <h1>Torque</h1>
+        <p>Your team's tasks, all in one place.</p>
+      </div>
+      <div class="tabs full" data-auth-tabs role="tablist">
+        <span class="tab-ind"></span>
+        <button class="${signup ? "" : "on"}" data-tab="signin" role="tab">Sign in</button>
+        <button class="${signup ? "on" : ""}" data-tab="signup" role="tab">Create account</button>
+      </div>
+      <form data-auth-form novalidate>
+        <label class="field" data-name-field ${signup ? "" : "hidden"}><span>Name</span><input class="input" name="name" autocomplete="name" maxlength="40" placeholder="Your full name"></label>
+        <label class="field"><span>Email</span><input class="input" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+        <div class="field">
+          <div class="pw-head"><label for="auth-pw">Password</label><button type="button" class="link-btn" data-forgot ${signup ? "hidden" : ""}>Forgot password?</button></div>
+          <input class="input" id="auth-pw" name="password" type="password" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="${signup ? "At least 6 characters" : "••••••••"}" required minlength="6">
+        </div>
+        <div class="form-error" data-err>${esc(errorMsg)}</div>
+        <button class="btn btn-primary btn-block" type="submit" data-submit>${signup ? "Create account" : "Sign in"}</button>
+        <div class="divider">or</div>
+        <button class="btn btn-block" type="button" disabled title="Coming soon">${ICON.google()} Continue with Google — coming soon</button>
+      </form>
+      <p class="auth-foot">${isDemo() ? "Demo mode: any email and password signs you in as the admin. Create an account to see the approval flow." : "New members need approval from the team admin before they can see tasks."}</p>
+    </div>
+  </div>`;
+  const tabs = $("[data-auth-tabs]");
+  requestAnimationFrame(() => moveIndicator(tabs, ".tab-ind", false));
+  const card = $(".auth-card");
+  if (!reduced()) card.animate([{ opacity: 0, transform: "translateY(14px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: EASE });
+  $("[data-theme-toggle]").addEventListener("click", toggleTheme);
+  tabs.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tab]"); if (!b || b.classList.contains("on")) return;
+    S.authTab = b.dataset.tab;
+    const su = S.authTab === "signup";
+    $$("button", tabs).forEach((x) => x.classList.toggle("on", x === b));
+    moveIndicator(tabs);
+    const nameField = $("[data-name-field]");
+    nameField.hidden = !su;
+    if (su && !reduced()) nameField.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE });
+    $("[data-submit]").textContent = su ? "Create account" : "Sign in";
+    $("[data-forgot]").hidden = su;
+    $('input[name="password"]').setAttribute("autocomplete", su ? "new-password" : "current-password");
+    $('input[name="password"]').placeholder = su ? "At least 6 characters" : "••••••••";
+    $("[data-err]").textContent = "";
+  });
+  $("[data-forgot]").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const errEl = $("[data-err]");
+    const email = $('input[name="email"]').value.trim();
+    errEl.style.color = "";
+    if (!/^\S+@\S+\.\S+$/.test(email)) { errEl.textContent = "Enter your email above, then tap Forgot password."; $('input[name="email"]').focus(); return; }
+    btn.disabled = true; btn.textContent = "Sending…";
+    try {
+      await S.backend.resetPassword(email);
+      errEl.style.color = "var(--ok)";
+      errEl.textContent = isDemo() ? "Demo mode: no email sent. Add ?demo=1&recovery=1 to preview the reset screen." : `Check ${email} for a link to set a new password.`;
+      btn.textContent = "Link sent";
+    } catch (err) {
+      errEl.textContent = /rate|security purposes/i.test(err.message) ? "Too many requests. Wait a minute, then try again." : err.message;
+      btn.disabled = false; btn.textContent = "Forgot password?";
+    }
+  });
+  $("[data-auth-form]").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const name = f.name.value.trim(), email = f.email.value.trim(), password = f.password.value;
+    const errEl = $("[data-err]");
+    errEl.textContent = "";
+    const su = S.authTab === "signup";
+    if (su && !name) return (errEl.textContent = "Please enter your name.");
+    if (su && name.length > 40) return (errEl.textContent = "Keep your name to 40 characters or fewer.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return (errEl.textContent = "Please enter a valid email.");
+    if (!password || (su && password.length < 6)) return (errEl.textContent = su ? "Password must be at least 6 characters." : "Please enter your password.");
+    const btn = $("[data-submit]");
+    setBusy(btn, true, su ? "Creating account…" : "Signing in…");
+    try {
+      if (su) {
+        const r = await S.backend.signUp(name, email, password);
+        if (r && r.needsConfirm) {
+          setBusy(btn, false);
+          S.authTab = "signin";
+          renderAuth("");
+          $("[data-err]").style.color = "var(--ok)";
+          $("[data-err]").textContent = "Check your email to confirm your account, then sign in.";
+          return;
+        }
+      } else {
+        await S.backend.signIn(email, password);
+      }
+      await route();
+    } catch (err) {
+      setBusy(btn, false);
+      errEl.textContent = /invalid login/i.test(err.message) ? "That email and password don't match." : err.message;
+      if (!reduced()) card.animate([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(-3px)" }, { transform: "translateX(0)" }], { duration: 320 });
+    }
+  });
+}
+
+/* ==========================================================
+   Pending & denied
+   ========================================================== */
+function statusShell(inner) {
+  root().innerHTML = `<div class="auth"><div class="auth-grid"></div><div class="auth-top">${demoPill()}<button class="icon-btn" data-theme-toggle aria-label="Toggle theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span></button></div><div class="auth-card status-card">${inner}</div></div>`;
+  $("[data-theme-toggle]").addEventListener("click", toggleTheme);
+  if (!reduced()) $(".auth-card").animate([{ opacity: 0, transform: "translateY(14px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: EASE });
+  const so = $("[data-signout]");
+  if (so) so.addEventListener("click", async () => { setBusy(so, true, "Signing out…"); await S.backend.signOut(); });
+}
+function renderPending() {
+  stopLive();
+  statusShell(`
+    <div class="status-icon wait">${ICON.clock(26)}</div>
+    <h2>Waiting for approval</h2>
+    <p>Thanks${S.profile ? ", " + esc(firstName(displayName(S.profile))) : ""}! Your request to join team ${TEAM_NAME} has been sent. You'll get in as soon as the team admin approves it.</p>
+    <div class="status-line"><span class="pulse-dot"></span>Checking every 10 seconds</div>
+    <div class="form-actions" style="justify-content:center">
+      ${isDemo() ? `<button class="btn" data-demo-approve>Simulate approval (demo)</button>` : ""}
+      <button class="btn btn-ghost" data-signout>${ICON.out(16)} Sign out</button>
+    </div>`);
+  const check = async () => {
+    try {
+      const p = await S.backend.getMyProfile();
+      if (!p) return;
+      S.profile = p;
+      if (p.status === "approved") { clearInterval(S.pollTimer); S.pollTimer = null; toast("You're approved — welcome!"); enterApp(); }
+      else if (p.status === "denied") { clearInterval(S.pollTimer); S.pollTimer = null; renderDenied(); }
+    } catch (err) { console.warn(err); }
+  };
+  S.pollTimer = setInterval(check, 10000);
+  const da = $("[data-demo-approve]");
+  if (da) da.addEventListener("click", () => { S.backend.demoApproveSelf(); check(); });
+}
+function renderSetPassword() {
+  stopLive();
+  statusShell(`
+    <div class="status-icon" style="background:var(--accent-soft);color:var(--accent)">${svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 26)}</div>
+    <h2>Set a new password</h2>
+    <p>Choose a password for your Torque account. You'll use it to sign in from now on.</p>
+    <form class="inline-form" data-newpw-form novalidate style="text-align:left">
+      <label class="field"><span>New password</span><input class="input" name="pw" type="password" autocomplete="new-password" placeholder="At least 6 characters" minlength="6" required></label>
+      <label class="field"><span>Confirm password</span><input class="input" name="pw2" type="password" autocomplete="new-password" placeholder="Type it again" required></label>
+      <div class="form-error" data-err></div>
+      <button class="btn btn-primary btn-block" type="submit">Save password</button>
+      <button class="btn btn-ghost btn-block" type="button" data-signout>Cancel</button>
+    </form>`);
+  const f = $("[data-newpw-form]");
+  setTimeout(() => f.pw.focus(), 60);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = $("[data-err]", f);
+    errEl.textContent = "";
+    if (f.pw.value.length < 6) return (errEl.textContent = "Password must be at least 6 characters.");
+    if (f.pw.value !== f.pw2.value) return (errEl.textContent = "Those passwords don't match.");
+    const btn = $('button[type="submit"]', f);
+    setBusy(btn, true, "Saving…");
+    try {
+      await S.backend.updatePassword(f.pw.value);
+      if (isDemo()) history.replaceState(null, "", location.pathname + "?demo=1");
+      toast("Password updated");
+      await route();
+    } catch (err) {
+      setBusy(btn, false);
+      errEl.textContent = /session|expired|jwt/i.test(err.message) ? "This reset link has expired. Go back and request a new one." : err.message;
+    }
+  });
+}
+function renderDenied() {
+  stopLive();
+  statusShell(`
+    <div class="status-icon no">${ICON.x(26)}</div>
+    <h2>Access not approved</h2>
+    <p>Your request to join team ${TEAM_NAME} wasn't approved. If you think this is a mistake, talk to the team admin.</p>
+    <div class="form-actions" style="justify-content:center"><button class="btn" data-signout>${ICON.out(16)} Sign out</button></div>`);
+}
+
+/* ==========================================================
+   Data loading & change detection
+   ========================================================== */
+async function loadAll() {
+  const b = S.backend;
+  const [profiles, tasks, announcements, events] = await Promise.all([
+    b.listProfiles().catch((e) => (console.warn(e), S.profiles)),
+    b.listTasks().catch((e) => (console.warn(e), S.tasks)),
+    b.listAnnouncements().catch((e) => (console.warn(e), S.announcements)),
+    b.listEvents().catch((e) => (console.warn(e), S.events)),
+  ]);
+  S.profiles = profiles || [];
+  S.tasks = tasks || [];
+  S.announcements = (announcements || []).slice().sort((a, b2) => String(b2.created_at).localeCompare(String(a.created_at)));
+  S.events = events || [];
+}
+const ts = (iso) => (iso ? new Date(iso).getTime() : 0);
+function computeChanges() {
+  S.changes = new Map();
+  const prev = ts(S.prevSeen);
+  for (const t of S.tasks) {
+    if (t.assignee_id !== S.profile.id) continue;
+    if (!prev || ts(t.created_at) > prev) S.changes.set(t.id, "new");
+    else if (ts(t.edited_at) > prev && ts(t.edited_at) - ts(t.created_at) > 5000) S.changes.set(t.id, "updated");
+  }
+  S.known = new Map(S.tasks.map((t) => [t.id, t.edited_at]));
+}
+function detectLiveChanges() {
+  let fresh = 0;
+  for (const t of S.tasks) {
+    if (t.assignee_id !== S.profile.id) continue;
+    if (!S.known.has(t.id)) { S.changes.set(t.id, "new"); fresh++; }
+    else if (S.known.get(t.id) !== t.edited_at && ts(t.edited_at) - ts(t.created_at) > 5000) { if (S.changes.get(t.id) !== "new") S.changes.set(t.id, "updated"); fresh++; }
+  }
+  S.known = new Map(S.tasks.map((t) => [t.id, t.edited_at]));
+  return fresh;
+}
+
+/* ==========================================================
+   App shell
+   ========================================================== */
+function navItems() {
+  const open = myTasks().filter((t) => t.status !== "done").length;
+  const pending = S.profiles.filter((p) => p.status === "pending").length;
+  const items = [
+    { id: "home", label: "Home", icon: ICON.home, count: open },
+    { id: "calc", label: "Calculator", icon: ICON.calc },
+  ];
+  if (adminView()) items.push({ id: "team", label: "Team", icon: ICON.team, count: pending, alert: pending > 0 });
+  return items;
+}
+function sidebarHtml() {
+  const demoMember = S.profiles.find((p) => p.role === "member" && p.status === "approved");
+  return `
+    ${logoHtml(true)}
+    <div class="nav-section">Workspace</div>
+    ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count">${n.count}</span>` : ""}</button>`).join("")}
+    <div class="sidebar-foot">
+      ${isDemo() && isAdmin() && demoMember ? `<div class="view-as"><span>${ICON.eye(15)}</span><span style="flex:1">View as member</span><button class="btn btn-sm ${S.viewAsId ? "btn-primary" : ""}" data-view-as>${S.viewAsId ? "On" : "Off"}</button></div>` : ""}
+      <button class="nav-item" data-theme-toggle><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
+    </div>`;
+}
+function tabbarHtml() {
+  return navItems().map((n) => `<button class="${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(22)}<span>${n.label}</span>${n.alert ? `<span class="tb-badge">${n.count}</span>` : ""}</button>`).join("");
+}
+function topbarHtml() {
+  const p = me();
+  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team" };
+  const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}` };
+  return `
+    <span class="mobile-logo">${logoHtml(false)}</span>
+    <div class="greet"><h1>${titles[S.view]}</h1><p>${subs[S.view]}</p></div>
+    <div class="topbar-right">
+      ${S.viewAsId ? `<span class="chip" style="color:var(--accent);background:var(--accent-soft);border-color:transparent">${ICON.eye(13)} Viewing as ${esc(firstName(displayName(p)))}</span>` : ""}
+      ${demoPill()}
+      <div class="menu-wrap">
+        <button class="avatar-btn" data-avatar aria-haspopup="menu" aria-label="Account menu" style="border:0;background:none">${avatar(displayName(S.profile))}</button>
+      </div>
+    </div>`;
+}
+function renderShell() {
+  root().innerHTML = `
+    <div class="shell">
+      <aside class="sidebar" data-sidebar>${sidebarHtml()}</aside>
+      <div class="main">
+        <header class="topbar" data-topbar>${topbarHtml()}</header>
+        <main class="content" data-content></main>
+      </div>
+    </div>
+    <nav class="tabbar" data-tabbar aria-label="Main">${tabbarHtml()}</nav>`;
+  bindChrome();
+  // Delegated handlers live on the content element, which is rebuilt with the shell.
+  const content = $("[data-content]");
+  content.addEventListener("click", onContentClick);
+  content.addEventListener("change", onContentChange);
+  content.addEventListener("submit", onContentSubmit);
+}
+function refreshChrome() {
+  const sb = $("[data-sidebar]"), tb = $("[data-topbar]"), tab = $("[data-tabbar]");
+  if (sb) sb.innerHTML = sidebarHtml();
+  if (tb) tb.innerHTML = topbarHtml();
+  if (tab) tab.innerHTML = tabbarHtml();
+}
+let chromeBound = false;
+function bindChrome() {
+  if (!chromeBound) { root().addEventListener("click", onChromeClick); chromeBound = true; }
+  window.onscroll = () => { const tb = $("[data-topbar]"); tb && tb.classList.toggle("scrolled", window.scrollY > 4); };
+}
+function toggleViewAs() {
+  const m = S.profiles.find((p) => p.role === "member" && p.status === "approved");
+  if (!m && !S.viewAsId) return;
+  S.viewAsId = S.viewAsId ? null : m.id;
+  S.openTaskId = null;
+  if (S.view === "team") S.view = "home";
+  refreshChrome();
+  renderView(true);
+  toast(S.viewAsId ? `Viewing as ${firstName(displayName(m))}` : "Back to admin view");
+}
+function onChromeClick(e) {
+  if (!e.target.closest(".shell, .tabbar")) return; // auth/status screens bind their own handlers
+  const nav = e.target.closest("[data-nav]");
+  if (nav) return switchView(nav.dataset.nav);
+  if (e.target.closest("[data-theme-toggle]")) return toggleTheme();
+  if (e.target.closest("[data-avatar]")) return toggleMenu();
+  if (e.target.closest("[data-view-as]")) return toggleViewAs();
+}
+function toggleMenu() {
+  const wrap = $(".menu-wrap");
+  const existing = $(".menu", wrap);
+  if (existing) return closeMenu();
+  const el = document.createElement("div");
+  el.className = "menu"; el.setAttribute("role", "menu");
+  el.innerHTML = `
+    <div class="menu-head"><strong data-menu-name>${esc(displayName(S.profile))}</strong><span>${isAdmin() ? "Admin" : "Member"} · Team ${TEAM_NAME}</span></div>
+    <button class="menu-item" data-menu="profile">${ICON.user(16)}<span>Profile</span></button>
+    <button class="menu-item" data-menu="theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(16) : ICON.moon(16)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
+    ${isDemo() && isAdmin() ? `<button class="menu-item" data-menu="viewas">${ICON.eye(16)}<span>${S.viewAsId ? "Exit member view" : "View as member"}</span></button>` : ""}
+    <button class="menu-item danger" data-menu="signout">${ICON.out(16)}<span>Sign out</span></button>`;
+  wrap.appendChild(el);
+  el.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(-6px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: EASE });
+  el.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-menu]"); if (!b) return;
+    e.stopPropagation();
+    if (b.dataset.menu === "theme") { toggleTheme(); return; }
+    closeMenu();
+    if (b.dataset.menu === "viewas") toggleViewAs();
+    if (b.dataset.menu === "profile") openNameModal(S.profile.id);
+    if (b.dataset.menu === "signout") { stopLive(); await S.backend.signOut(); }
+  });
+  setTimeout(() => document.addEventListener("click", outsideMenu), 0);
+}
+function outsideMenu(e) { if (!e.target.closest(".menu-wrap")) closeMenu(); }
+function closeMenu() {
+  document.removeEventListener("click", outsideMenu);
+  const m = $(".menu"); if (!m) return;
+  const a = m.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px) scale(.98)" }], { duration: 130, fill: "forwards" });
+  a.onfinish = () => m.remove();
+}
+
+/* ==========================================================
+   Enter app: intro + live updates
+   ========================================================== */
+async function enterApp() {
+  stopLive();
+  S.prevSeen = S.profile.last_seen_at;
+  S.view = "home";
+  S.viewAsId = null;
+  S.bannerDismissed = false;
+  await loadAll();
+  if (S.backend.isRecovery && S.backend.isRecovery()) return renderSetPassword();
+  computeChanges();
+  renderShell();
+  renderView(false);
+
+  const upcoming = myTasks()
+    .filter((t) => t.status !== "done")
+    .sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || prioRank(b) - prioRank(a))
+    .slice(0, 6);
+  const items = upcoming.length
+    ? upcoming.map((t) => ({ title: t.title, meta: [{ dot: t.priority, text: relDue(t.due_date).text }, { text: t.category }] }))
+    : [
+        { chip: true, title: "All caught up", icon: `<span style="color:var(--ok)">${ICON.check(15, 2.6)}</span>` },
+        { chip: true, title: "No tasks due", icon: `<span style="color:var(--accent)">${ICON.cal(15)}</span>` },
+        { chip: true, title: "Nice work", icon: `<span style="color:var(--warn)">${ICON.sparkle(15)}</span>` },
+      ];
+  S.backend.touchLastSeen().catch((e) => console.warn("last_seen_at update failed", e));
+  startLive();
+  await playIntro({
+    el: $("#intro"),
+    firstName: firstName(displayName(S.profile)),
+    items,
+    onReveal: () => revealDashboard(),
+  });
+}
+function revealDashboard() {
+  const content = $("[data-content]");
+  const sidebarEls = $$("[data-sidebar] > *");
+  fadeUp([$("[data-topbar]")], 0, 0);
+  fadeUp(sidebarEls, 40, 30);
+  fadeUp($$("[data-stagger]", content), 120, 70);
+  const tb = $("[data-tabbar]");
+  if (tb && !reduced()) tb.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 520, delay: 200, easing: EASE, fill: "backwards" });
+}
+
+let refetchQueued = null;
+function scheduleRefetch(delay = 300) {
+  clearTimeout(refetchQueued);
+  refetchQueued = setTimeout(refetch, delay);
+}
+async function refetch() {
+  if (!S.profile) return;
+  try {
+    const p = await S.backend.getMyProfile();
+    if (p && p.status !== "approved") { S.profile = p; return route(); }
+    if (p) S.profile = { ...S.profile, ...p, last_seen_at: S.profile.last_seen_at };
+    await loadAll();
+    const fresh = detectLiveChanges();
+    if (fresh && S.view === "home" && !S.viewAsId) { S.bannerDismissed = false; toast(fresh === 1 ? "An assignment just changed" : `${fresh} assignments just changed`); }
+    refreshChrome();
+    refreshRegions();
+    syncNameLabels();
+  } catch (err) { console.warn("[Torque] refetch failed", err); }
+}
+function startLive() {
+  try { S.unsub = S.backend.subscribe(() => scheduleRefetch()); } catch (err) { console.warn("Realtime unavailable", err); }
+  S.timers.push(setInterval(() => { if (!document.hidden) refetch(); }, 30000));
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.timers.length && S.profile?.status === "approved") scheduleRefetch(50); });
+const prioRank = (t) => ({ high: 2, normal: 1, low: 0 }[t.priority] ?? 1);
+
+/* ==========================================================
+   Views
+   ========================================================== */
+function switchView(v) {
+  if (v === S.view) return;
+  if (v === "team" && !adminView()) return;
+  closeMenu();
+  const content = $("[data-content]");
+  const go = () => { S.view = v; refreshChrome(); renderView(true); window.scrollTo({ top: 0 }); };
+  if (reduced() || !content) return go();
+  const a = content.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(6px)" }], { duration: 120, easing: "ease-in", fill: "forwards" });
+  a.onfinish = () => { a.cancel(); go(); };
+}
+function renderView(animate) {
+  const content = $("[data-content]");
+  if (!content) return;
+  if (S.calc) { S.calc.destroy(); S.calc = null; }
+  if (S.view === "home") content.innerHTML = homeHtml();
+  else if (S.view === "calc") content.innerHTML = calcHtml();
+  else if (S.view === "team") content.innerHTML = teamHtml();
+  bindView(content);
+  if (animate) {
+    if (reduced()) content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+    else fadeUp($$("[data-stagger]", content), 0, 45);
+  }
+}
+// Re-render only the list regions, so forms and open cards keep their state.
+function refreshRegions() {
+  const content = $("[data-content]");
+  if (!content) return;
+  $$("[data-region]", content).forEach((el) => {
+    const fn = REGIONS[el.dataset.region];
+    if (fn) el.innerHTML = fn();
+  });
+  // Keep the open task card open after a refresh.
+  if (S.openTaskId) {
+    const card = $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`, content);
+    if (card) { card.classList.add("open"); const d = $(".task-detail", card); d.style.height = "auto"; d.style.opacity = "1"; placeSeg(card, false); }
+  }
+}
+function bindView(content) {
+  if (S.view === "home") bindHome(content);
+  if (S.view === "calc") S.calc = mountCalculator($("[data-calc]", content));
+  if (S.view === "team") bindTeam(content);
+}
+
+/* ---------------- Home ---------------- */
+function groupTasks(list) {
+  const g = { overdue: [], soon: [], later: [], done: [] };
+  for (const t of list) {
+    if (t.status === "done") { g.done.push(t); continue; }
+    const n = daysUntil(t.due_date);
+    if (n === null) g.later.push(t);
+    else if (n < 0) g.overdue.push(t);
+    else if (n <= 3) g.soon.push(t);
+    else g.later.push(t);
+  }
+  const byDue = (a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || prioRank(b) - prioRank(a);
+  g.overdue.sort(byDue); g.soon.sort(byDue); g.later.sort(byDue);
+  g.done.sort((a, b) => String(b.completed_at || "").localeCompare(String(a.completed_at || "")));
+  return g;
+}
+function checkIcon(status) {
+  if (status === "done") return `<span class="task-check done">${ICON.check(12, 3)}</span>`;
+  if (status === "in_progress") return `<span class="task-check ip"></span>`;
+  return `<span class="task-check"></span>`;
+}
+function taskCardHtml(t) {
+  const due = relDue(t.due_date, t.status === "done");
+  const change = !S.viewAsId ? S.changes.get(t.id) : null;
+  const open = S.openTaskId === t.id;
+  const segIdx = { todo: 0, in_progress: 1, done: 2 }[t.status];
+  return `
+  <article class="task ${t.status === "done" ? "is-done" : ""} ${open ? "open" : ""}" data-id="${esc(t.id)}">
+    <button class="task-row" data-toggle aria-expanded="${open}">
+      <span data-check>${checkIcon(t.status)}</span>
+      <span class="task-main">
+        <span class="task-title"><span class="t">${esc(t.title)}</span>${change ? `<span class="badge badge-${change}">${change === "new" ? "New" : "Updated"}</span>` : ""}</span>
+        <span class="task-meta">
+          <span class="dot dot-${esc(t.priority)}" title="${PRIORITY_LABEL[t.priority] || ""} priority"></span>
+          <span class="${due.cls}">${esc(due.text)}</span>
+          <span class="chip">${esc(t.category || "Other")}</span>
+          ${t.status === "in_progress" ? `<span class="chip status-chip status-in_progress">In progress</span>` : ""}
+        </span>
+      </span>
+      <span class="task-right"><span class="chev">${ICON.chev(18)}</span></span>
+    </button>
+    <div class="task-detail" style="${open ? "height:auto;opacity:1" : ""}">
+      <div class="task-detail-inner">
+        <p class="task-desc ${t.description ? "" : "none"}">${t.description ? esc(t.description) : "No description."}</p>
+        <div class="task-foot">
+          <div class="seg ${t.status === "done" ? "status-done-on" : t.status === "in_progress" ? "status-ip-on" : ""}" role="radiogroup" aria-label="Status" data-seg>
+            <span class="seg-ind"></span>
+            ${["todo", "in_progress", "done"].map((s, i) => `<button role="radio" aria-checked="${i === segIdx}" class="${i === segIdx ? "on" : ""}" data-status="${s}">${s === "done" ? ICON.check(13, 2.6) : ""}${STATUS_LABEL[s]}</button>`).join("")}
+          </div>
+          <span class="stamp">${t.priority === "high" ? "High priority · " : ""}${t.status_updated_at ? "Status updated " + timeAgo(t.status_updated_at) : "Assigned " + timeAgo(t.created_at)}</span>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+function tasksRegion() {
+  const list = myTasks();
+  if (!list.length) return `<div class="empty">${ICON.check(28)}<div><strong style="color:var(--text)">No tasks yet</strong></div><div>When the admin assigns you something, it'll show up here.</div></div>`;
+  const g = groupTasks(list);
+  const groups = [["overdue", "Overdue", g.overdue], ["soon", "Due soon", g.soon], ["later", "Later", g.later], ["done", "Done", g.done]];
+  return groups.filter(([, , arr]) => arr.length).map(([k, label, arr]) => `
+    <section class="group g-${k}">
+      <div class="group-head"><span class="bar"></span>${label}<span class="n">${arr.length}</span></div>
+      <div class="task-list">${arr.map(taskCardHtml).join("")}</div>
+    </section>`).join("");
+}
+function statsRegion() {
+  const list = myTasks();
+  const g = groupTasks(list);
+  const week = list.filter((t) => t.status !== "done" && daysUntil(t.due_date) !== null && daysUntil(t.due_date) >= 0 && daysUntil(t.due_date) <= 7).length;
+  const stat = (k, v, icon, cls = "") => `<div class="card stat"><div class="k">${icon}${k}</div><div class="v ${cls}">${v}</div></div>`;
+  return `
+    ${stat("Open", list.filter((t) => t.status !== "done").length, ICON.list(14))}
+    ${stat("Overdue", g.overdue.length, ICON.alert(14), g.overdue.length ? "danger" : "")}
+    ${stat("Due this week", week, ICON.cal(14))}
+    ${stat("Done", g.done.length, ICON.check(14, 2.2))}`;
+}
+function bannerRegion() {
+  const n = S.viewAsId ? 0 : S.changes.size;
+  if (!n || S.bannerDismissed) return "";
+  return `<div class="banner">${ICON.bell(17)}<span>${n} assignment${n === 1 ? "" : "s"} changed since your last visit</span><button class="icon-btn" data-dismiss-banner aria-label="Dismiss">${ICON.x(16)}</button></div>`;
+}
+function eventsRegion() {
+  const ups = S.events.filter((e) => daysUntil(e.event_date) >= 0).sort((a, b) => a.event_date.localeCompare(b.event_date)).slice(0, 5);
+  if (!ups.length) return `<div class="empty">${ICON.cal(26)}No upcoming events</div>`;
+  return ups.map((e) => {
+    const d = parseDate(e.event_date), n = daysUntil(e.event_date);
+    const cd = n === 0 ? `<div class="countdown today"><span class="n">Today</span></div>` : `<div class="countdown"><span class="n">${n}</span><span class="u">day${n === 1 ? "" : "s"}</span></div>`;
+    return `<div class="event"><div class="event-date"><span class="m">${d.toLocaleDateString("en-US", { month: "short" })}</span><span class="d">${d.getDate()}</span></div><div class="event-info"><strong>${esc(e.title)}</strong><span>${esc(d.toLocaleDateString("en-US", { weekday: "short" }))}${e.location ? " · " + esc(e.location) : ""}${e.notes ? " · " + esc(e.notes) : ""}</span></div>${cd}</div>`;
+  }).join("");
+}
+function annRegion() {
+  if (!S.announcements.length) return `<div class="empty">${ICON.mega(26)}No announcements yet</div>`;
+  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm")}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
+}
+function homeHtml() {
+  const p = me();
+  return `
+    <div class="mobile-greet" data-stagger><h1>${greeting()}, ${esc(firstName(displayName(p)))}</h1><p>${todayLong()}</p></div>
+    <div data-region="nameprompt" data-stagger>${namePromptRegion()}</div>
+    <div data-region="banner" data-stagger>${bannerRegion()}</div>
+    <div class="stats" data-region="stats" data-stagger>${statsRegion()}</div>
+    <div class="dash-grid">
+      <section class="card" data-stagger>
+        <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(displayName(p)) : "Assigned to you"}</span></div>
+        <div class="card-body" data-region="tasks">${tasksRegion()}</div>
+      </section>
+      <div class="dash-side">
+        <section class="card" data-stagger><div class="card-head">${ICON.cal(16)}<h2>Upcoming events</h2></div><div class="card-body" data-region="events">${eventsRegion()}</div></section>
+        <section class="card" data-stagger><div class="card-head">${ICON.mega(16)}<h2>Announcements</h2></div><div class="card-body" data-region="ann">${annRegion()}</div></section>
+      </div>
+    </div>`;
+}
+const namePromptKey = () => "torque-name-prompt-done:" + (S.profile?.id || "");
+function namePromptDone() { try { return localStorage.getItem(namePromptKey()) === "1"; } catch (_) { return false; } }
+function markNamePromptDone() { try { localStorage.setItem(namePromptKey(), "1"); } catch (_) {} }
+function namePromptRegion() {
+  if (S.viewAsId || !nameLooksAuto(S.profile) || namePromptDone()) return "";
+  return `<div class="name-prompt">
+    <span class="np-icon">${ICON.user(17)}</span>
+    <div class="np-text"><strong>Add your name</strong><span>Your teammates see “${esc(displayName(S.profile))}” right now. Set the name you'd like them to see.</span></div>
+    <div class="np-actions"><button class="btn btn-sm btn-primary" data-np-set>Set name</button><button class="icon-btn" data-np-dismiss aria-label="Dismiss">${ICON.x(16)}</button></div>
+  </div>`;
+}
+function dismissNamePrompt() {
+  markNamePromptDone();
+  const el = $(".name-prompt");
+  if (!el) return;
+  if (reduced()) { el.remove(); return; }
+  const h = el.offsetHeight;
+  const a = el.animate([{ opacity: 1, transform: "none", height: h + "px" }, { opacity: 0, transform: "translateY(-6px)", height: h + "px" }], { duration: 200, easing: "ease-in", fill: "forwards" });
+  a.onfinish = () => el.remove();
+}
+const REGIONS = { nameprompt: namePromptRegion, tasks: tasksRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion };
+
+function placeSeg(card, animate = true) {
+  const seg = $("[data-seg]", card);
+  if (seg) moveIndicator(seg, ".seg-ind", animate);
+}
+function bindHome(content) {
+  $$(".task.open", content).forEach((c) => placeSeg(c, false));
+}
+function toggleTask(card) {
+  const detail = $(".task-detail", card);
+  const opening = !card.classList.contains("open");
+  // Close any other open card first.
+  if (opening) $$(".task.open").forEach((c) => c !== card && collapse(c));
+  if (opening) {
+    S.openTaskId = card.dataset.id;
+    card.classList.add("open");
+    $("[data-toggle]", card).setAttribute("aria-expanded", "true");
+    detail.style.height = "auto";
+    const h = detail.scrollHeight;
+    placeSeg(card, false);
+    if (reduced()) { detail.style.opacity = "1"; return; }
+    const a = detail.animate([{ height: "0px", opacity: 0 }, { height: h + "px", opacity: 1 }], { duration: 340, easing: EASE });
+    detail.style.opacity = "1";
+    $(".task-detail-inner", card).animate([{ transform: "translateY(-6px)" }, { transform: "none" }], { duration: 340, easing: EASE });
+    a.onfinish = () => { detail.style.height = "auto"; };
+  } else {
+    S.openTaskId = null;
+    collapse(card);
+  }
+}
+function collapse(card) {
+  const detail = $(".task-detail", card);
+  card.classList.remove("open");
+  $("[data-toggle]", card).setAttribute("aria-expanded", "false");
+  const h = detail.scrollHeight;
+  if (reduced()) { detail.style.height = "0px"; detail.style.opacity = "0"; return; }
+  detail.style.height = "0px"; detail.style.opacity = "0";
+  detail.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 260, easing: EASE });
+}
+function checkBurst(x, y) {
+  if (reduced()) return;
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", "0 0 56 56");
+  el.setAttribute("class", "check-burst");
+  el.style.left = x + "px"; el.style.top = y + "px";
+  el.innerHTML = `<circle cx="28" cy="28" r="22"/><path d="M18 29l7 7 13-15" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>` +
+    Array.from({ length: 8 }, (_, i) => `<line x1="28" y1="28" x2="28" y2="28" data-ray="${i}" stroke="var(--ok)" stroke-width="2.5" stroke-linecap="round"/>`).join("");
+  document.body.appendChild(el);
+  const c = el.querySelector("circle"), p = el.querySelector("path");
+  c.style.transformOrigin = "28px 28px";
+  c.animate([{ transform: "scale(0)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "scale(1)" }], { duration: 380, easing: EASE, fill: "forwards" });
+  p.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 300, delay: 160, easing: "ease-out", fill: "forwards" });
+  el.querySelectorAll("[data-ray]").forEach((ln, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    ln.style.transformOrigin = "28px 28px";
+    ln.setAttribute("x1", 28 + Math.cos(a) * 24); ln.setAttribute("y1", 28 + Math.sin(a) * 24);
+    ln.setAttribute("x2", 28 + Math.cos(a) * 30); ln.setAttribute("y2", 28 + Math.sin(a) * 30);
+    ln.animate([{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1)", offset: 0.4 }, { opacity: 0, transform: "scale(1.35)" }], { duration: 520, delay: 120, easing: "ease-out", fill: "forwards" });
+  });
+  const out = el.animate([{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(-14px)" }], { duration: 320, delay: 760, easing: "ease-in", fill: "forwards" });
+  out.onfinish = () => el.remove();
+}
+async function setStatus(card, status, btn) {
+  const id = card.dataset.id;
+  const t = S.tasks.find((x) => x.id === id);
+  if (!t || t.status === status) return;
+  const prev = { status: t.status, status_updated_at: t.status_updated_at, completed_at: t.completed_at };
+  // Optimistic update, in place so the card stays open.
+  t.status = status; t.status_updated_at = new Date().toISOString(); t.completed_at = status === "done" ? t.status_updated_at : null;
+  const seg = $("[data-seg]", card);
+  $$("button", seg).forEach((b) => { const on = b.dataset.status === status; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  seg.classList.toggle("status-done-on", status === "done");
+  seg.classList.toggle("status-ip-on", status === "in_progress");
+  moveIndicator(seg, ".seg-ind", true);
+  $("[data-check]", card).innerHTML = checkIcon(status);
+  card.classList.toggle("is-done", status === "done");
+  if (status === "done") {
+    const r = btn.getBoundingClientRect();
+    checkBurst(r.left + r.width / 2, r.top + r.height / 2);
+    const ck = $(".task-check", card);
+    if (ck && !reduced()) ck.animate([{ transform: "scale(.6)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 420, easing: EASE });
+  }
+  try {
+    await S.backend.updateTaskStatus(id, status);
+    if (status === "done") toast("Nice — marked done");
+  } catch (err) {
+    Object.assign(t, prev);
+    toast(err.message || "Couldn't update status", "err");
+  }
+  // Let the animation land, then regroup.
+  setTimeout(() => {
+    if (S.view !== "home") return;
+    $("[data-region=stats]") && ($("[data-region=stats]").innerHTML = statsRegion());
+    const reg = $("[data-region=tasks]");
+    if (!reg) return;
+    const before = new Map($$(".task", reg).map((el) => [el.dataset.id, el.getBoundingClientRect().top]));
+    reg.innerHTML = tasksRegion();
+    refreshChromeCounts();
+    const open = S.openTaskId && $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`, reg);
+    if (open) placeSeg(open, false);
+    // FLIP: glide cards from their old position to the new one.
+    if (!reduced()) $$(".task", reg).forEach((el) => {
+      const old = before.get(el.dataset.id); if (old === undefined) return;
+      const dy = old - el.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 480, easing: EASE });
+    });
+  }, status === "done" ? 1150 : 250);
+}
+function refreshChromeCounts() {
+  const sb = $("[data-sidebar]"), tab = $("[data-tabbar]");
+  if (sb) sb.innerHTML = sidebarHtml();
+  if (tab) tab.innerHTML = tabbarHtml();
+}
+function onHomeClick(e) {
+  const segBtn = e.target.closest("[data-seg] button[data-status]");
+  if (segBtn) { setStatus(segBtn.closest(".task"), segBtn.dataset.status, segBtn); return true; }
+  const tog = e.target.closest("[data-toggle]");
+  if (tog) { toggleTask(tog.closest(".task")); return true; }
+  if (e.target.closest("[data-np-set]")) { openNameModal(S.profile.id); return true; }
+  if (e.target.closest("[data-np-dismiss]")) { dismissNamePrompt(); return true; }
+  if (e.target.closest("[data-dismiss-banner]")) {
+    S.bannerDismissed = true;
+    const b = $(".banner");
+    if (b && !reduced()) { const a = b.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-6px)" }], { duration: 200, fill: "forwards" }); a.onfinish = () => (b.parentElement.innerHTML = ""); }
+    else if (b) b.remove();
+    return true;
+  }
+  return false;
+}
+
+/* ---------------- Calculator view ---------------- */
+function calcHtml() {
+  return `
+    <div class="calc-wrap">
+      <section class="card calc" data-stagger><div data-calc></div></section>
+      <div class="stack">
+        <section class="card" data-stagger>
+          <div class="card-head">${ICON.sparkle(16)}<h2>VEX quick reference</h2></div>
+          <div class="card-body">
+            <ul class="ref-list">
+              <li><span>Red cartridge</span><b>100 RPM · 36:1</b></li>
+              <li><span>Green cartridge</span><b>200 RPM · 18:1</b></li>
+              <li><span>Blue cartridge</span><b>600 RPM · 6:1</b></li>
+              <li><span>2.75 in wheel</span><b>8.64 in / rev</b></li>
+              <li><span>3.25 in wheel</span><b>10.21 in / rev</b></li>
+              <li><span>4 in wheel</span><b>12.57 in / rev</b></li>
+              <li><span>Field tile</span><b>24 in (~23.4 actual)</b></li>
+            </ul>
+          </div>
+        </section>
+        <section class="card" data-stagger>
+          <div class="card-head">${ICON.calc(16)}<h2>Keyboard shortcuts</h2></div>
+          <div class="card-body"><ul class="ref-list">
+            <li><span>Evaluate</span><b>Enter or =</b></li>
+            <li><span>Backspace</span><b>⌫</b></li>
+            <li><span>Clear</span><b>Esc</b></li>
+            <li><span>Multiply / divide</span><b>* /</b></li>
+          </ul></div>
+        </section>
+      </div>
+    </div>`;
+}
+
+/* ---------------- Team (admin) ---------------- */
+const approvedPeople = () => S.profiles.filter((p) => p.status === "approved").sort((a, b) => (a.role === "admin") - (b.role === "admin") || displayName(a).localeCompare(displayName(b)));
+function taskFormHtml(t = {}, withStatus = false) {
+  const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(label)}</option>`;
+  return `
+    <div class="form-grid">
+      <label class="field span-2"><span>Title</span><input class="input" name="title" required maxlength="140" placeholder="e.g. Tune lift PID" value="${esc(t.title || "")}"></label>
+      <label class="field span-2"><span>Description</span><textarea class="textarea" name="description" placeholder="Details, steps, links…">${esc(t.description || "")}</textarea></label>
+      <label class="field"><span>Assign to</span><select class="select" name="assignee_id" required>
+        <option value="" disabled ${t.assignee_id ? "" : "selected"}>Choose a member</option>
+        ${approvedPeople().map((p) => opt(p.id, displayName(p) + (p.id === S.profile.id ? " (you)" : ""), p.id === t.assignee_id)).join("")}
+      </select></label>
+      <label class="field"><span>Due date</span><input class="input" type="date" name="due_date" value="${esc(t.due_date || "")}"></label>
+      <label class="field"><span>Priority</span><select class="select" name="priority">${["low", "normal", "high"].map((p) => opt(p, PRIORITY_LABEL[p], (t.priority || "normal") === p)).join("")}</select></label>
+      <label class="field"><span>Category</span><select class="select" name="category">${CATEGORIES.map((c) => opt(c, c, (t.category || "Build") === c)).join("")}</select></label>
+      ${withStatus ? `<label class="field span-2"><span>Status</span><select class="select" name="status">${["todo", "in_progress", "done"].map((s) => opt(s, STATUS_LABEL[s], t.status === s)).join("")}</select></label>` : ""}
+    </div>`;
+}
+function readTaskForm(f, withStatus = false) {
+  const v = {
+    title: f.title.value.trim(),
+    description: f.description.value.trim(),
+    assignee_id: f.assignee_id.value,
+    due_date: f.due_date.value || null,
+    priority: f.priority.value,
+    category: f.category.value,
+  };
+  if (withStatus) v.status = f.status.value;
+  if (!v.title) throw new Error("Give the task a title.");
+  if (!v.assignee_id) throw new Error("Choose who it's assigned to.");
+  return v;
+}
+function requestsRegion() {
+  const pend = S.profiles.filter((p) => p.status === "pending");
+  if (!pend.length) return `<div class="empty">${ICON.check(26)}No pending requests</div>`;
+  return pend.map((p) => `
+    <div class="person" data-pid="${esc(p.id)}">${avatar(displayName(p))}
+      <div class="person-info"><strong data-pname="${esc(p.id)}">${esc(displayName(p))}</strong><span>Requested ${timeAgo(p.created_at)}</span></div>
+      <div class="actions"><button class="btn btn-sm btn-ghost btn-danger" data-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" data-approve="${esc(p.id)}">Approve</button></div>
+    </div>`).join("");
+}
+function membersRegion() {
+  const people = S.profiles.filter((p) => p.status !== "pending").sort((a, b) => (b.role === "admin") - (a.role === "admin") || (a.status === "denied") - (b.status === "denied") || displayName(a).localeCompare(displayName(b)));
+  if (!people.length) return `<div class="empty">No members yet</div>`;
+  return people.map((p) => {
+    const open = S.tasks.filter((t) => t.assignee_id === p.id && t.status !== "done").length;
+    const right = p.role === "admin" ? `<span class="chip" style="color:var(--accent);background:var(--accent-soft);border-color:transparent">Admin</span>`
+      : p.status === "denied" ? `<span class="chip status-chip status-denied">Revoked</span><button class="btn btn-sm" data-approve="${esc(p.id)}">Restore</button>`
+      : `<button class="btn btn-sm btn-ghost btn-danger" data-revoke="${esc(p.id)}">Revoke</button>`;
+    const you = p.id === S.profile.id ? ` <span class="you-tag">you</span>` : "";
+    const rename = `<button class="icon-btn rename-btn" data-rename="${esc(p.id)}" aria-label="Rename ${esc(displayName(p))}" title="Edit name">${ICON.edit(15)}</button>`;
+    return `<div class="person" data-pid="${esc(p.id)}">${avatar(displayName(p))}<div class="person-info"><strong><span data-pname="${esc(p.id)}">${esc(displayName(p))}</span>${you}</strong><span>${p.role === "admin" ? "Admin" : "Member"} · ${open} open task${open === 1 ? "" : "s"}${p.last_seen_at ? " · seen " + timeAgo(p.last_seen_at) : ""}</span></div><div class="actions" style="align-items:center">${rename}${right}</div></div>`;
+  }).join("");
+}
+function allTasksRegion() {
+  const { member, status } = S.teamFilter;
+  const rows = S.tasks
+    .filter((t) => (!member || t.assignee_id === member) && (!status || t.status === status))
+    .sort((a, b) => (a.status === "done") - (b.status === "done") || (a.due_date || "9999").localeCompare(b.due_date || "9999"));
+  if (!rows.length) return `<div class="empty">${ICON.list(26)}No tasks match these filters</div>`;
+  return `<div class="table-wrap"><table class="tbl"><thead><tr><th>Task</th><th>Assignee</th><th class="hide-m">Due</th><th>Status</th><th class="hide-m">Priority</th><th></th></tr></thead><tbody>
+    ${rows.map((t) => {
+      const due = relDue(t.due_date, t.status === "done");
+      const nm = profileName(t.assignee_id);
+      return `<tr data-tid="${esc(t.id)}">
+        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}</span></td>
+        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm")}${esc(firstName(nm))}</span></td>
+        <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
+        <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
+        <td class="hide-m"><span style="display:inline-flex;align-items:center;gap:6px"><span class="dot dot-${t.priority}"></span>${PRIORITY_LABEL[t.priority]}</span></td>
+        <td><div class="row-actions"><button class="icon-btn" data-edit="${esc(t.id)}" aria-label="Edit">${ICON.edit(15)}</button><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Delete" style="color:var(--danger)">${ICON.trash(15)}</button></div></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+function annAdminRegion() {
+  if (!S.announcements.length) return `<div class="empty" style="padding:12px">No announcements yet</div>`;
+  return S.announcements.slice(0, 5).map((a) => `<div class="ann"><div class="ann-head"><strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span><button class="icon-btn" data-del-ann="${esc(a.id)}" aria-label="Delete announcement">${ICON.trash(14)}</button></div><p>${esc(a.text)}</p></div>`).join("");
+}
+function eventsAdminRegion() {
+  const list = S.events.slice().sort((a, b) => a.event_date.localeCompare(b.event_date));
+  if (!list.length) return `<div class="empty" style="padding:12px">No events yet</div>`;
+  return list.map((e) => { const d = parseDate(e.event_date); const n = daysUntil(e.event_date); return `<div class="event"><div class="event-date"><span class="m">${d.toLocaleDateString("en-US", { month: "short" })}</span><span class="d">${d.getDate()}</span></div><div class="event-info"><strong>${esc(e.title)}</strong><span>${n < 0 ? "Past" : n === 0 ? "Today" : `In ${n} day${n === 1 ? "" : "s"}`}${e.location ? " · " + esc(e.location) : ""}</span></div><button class="icon-btn" data-del-ev="${esc(e.id)}" aria-label="Delete event">${ICON.trash(14)}</button></div>`; }).join("");
+}
+Object.assign(REGIONS, { pendchip: () => pendChip(), requests: requestsRegion, members: membersRegion, alltasks: allTasksRegion, annadmin: annAdminRegion, evadmin: eventsAdminRegion });
+
+function pendChip() {
+  const pend = S.profiles.filter((p) => p.status === "pending").length;
+  return pend ? `<span class="chip status-chip status-pending">${pend} pending</span>` : "";
+}
+function teamHtml() {
+  return `
+    <div class="team-grid">
+      <section class="card" data-stagger><div class="card-head">${ICON.bell(16)}<h2>Join requests</h2><span data-region="pendchip">${pendChip()}</span></div><div class="card-body" data-region="requests">${requestsRegion()}</div></section>
+      <section class="card" data-stagger><div class="card-head">${ICON.team(16)}<h2>Members</h2></div><div class="card-body" data-region="members">${membersRegion()}</div></section>
+      <section class="card" data-stagger>
+        <div class="card-head">${ICON.plus(16)}<h2>Assign a task</h2></div>
+        <div class="card-body"><form class="inline-form" data-assign-form novalidate>${taskFormHtml()}<div class="form-error" data-err></div><div class="form-actions"><button class="btn btn-primary" type="submit">${ICON.plus(16)} Assign task</button></div></form></div>
+      </section>
+      <div class="stack">
+        <section class="card" data-stagger>
+          <div class="card-head">${ICON.mega(16)}<h2>Post announcement</h2></div>
+          <div class="card-body">
+            <form class="inline-form" data-ann-form><textarea class="textarea" name="text" placeholder="Share an update with the team…" required maxlength="1000"></textarea><div class="form-actions"><button class="btn btn-primary" type="submit">Post</button></div></form>
+            <div data-region="annadmin" style="margin-top:6px">${annAdminRegion()}</div>
+          </div>
+        </section>
+        <section class="card" data-stagger>
+          <div class="card-head">${ICON.cal(16)}<h2>Add event</h2></div>
+          <div class="card-body">
+            <form class="inline-form" data-ev-form novalidate>
+              <div class="form-grid">
+                <label class="field span-2"><span>Title</span><input class="input" name="title" required placeholder="e.g. Regional qualifier"></label>
+                <label class="field"><span>Date</span><input class="input" type="date" name="event_date" required></label>
+                <label class="field"><span>Location</span><input class="input" name="location" placeholder="Optional"></label>
+                <label class="field span-2"><span>Notes</span><input class="input" name="notes" placeholder="Optional"></label>
+              </div>
+              <div class="form-error" data-err></div>
+              <div class="form-actions"><button class="btn btn-primary" type="submit">Add event</button></div>
+            </form>
+            <div data-region="evadmin" style="margin-top:6px">${eventsAdminRegion()}</div>
+          </div>
+        </section>
+      </div>
+      <section class="card span-2" data-stagger>
+        <div class="card-head">${ICON.list(16)}<h2>All tasks</h2>
+          <div class="right filters">
+            <select class="select" data-filter="member"><option value="">All members</option>${approvedPeople().map((p) => `<option value="${esc(p.id)}" ${S.teamFilter.member === p.id ? "selected" : ""}>${esc(displayName(p))}</option>`).join("")}</select>
+            <select class="select" data-filter="status"><option value="">Any status</option>${["todo", "in_progress", "done"].map((s) => `<option value="${s}" ${S.teamFilter.status === s ? "selected" : ""}>${STATUS_LABEL[s]}</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="card-body" data-region="alltasks">${allTasksRegion()}</div>
+      </section>
+    </div>`;
+}
+function bindTeam() { /* events are delegated in onContentClick / onContentSubmit */ }
+
+/* ==========================================================
+   Delegated content handlers
+   ========================================================== */
+function afterDataChange() { refreshChromeCounts(); refreshRegions(); }
+function rowFlash(sel) {
+  const el = $(sel); if (!el || reduced()) return;
+  el.animate([{ background: "var(--accent-soft)" }, { background: "transparent" }], { duration: 1200, easing: "ease-out" });
+}
+async function onContentClick(e) {
+  if (S.view === "home" && onHomeClick(e)) return;
+  if (S.view !== "team") return;
+  const b = S.backend;
+  const t = e.target;
+  const rn = t.closest("[data-rename]");
+  if (rn) return openNameModal(rn.dataset.rename);
+  const approve = t.closest("[data-approve]");
+  if (approve) {
+    const p = S.profiles.find((x) => x.id === approve.dataset.approve);
+    setBusy(approve, true);
+    try {
+      await b.setProfileStatus(p.id, "approved");
+      p.status = "approved";
+      toast(`Approved ${firstName(displayName(p))}`);
+      animateOut(approve.closest(".person"), afterDataChange);
+    } catch (err) { setBusy(approve, false); toast(err.message, "err"); }
+    return;
+  }
+  const deny = t.closest("[data-deny]");
+  if (deny) {
+    const p = S.profiles.find((x) => x.id === deny.dataset.deny);
+    if (!(await confirmDialog("Deny request?", `${displayName(p)} won't be able to see team tasks. You can restore access later from Members.`, "Deny", true))) return;
+    try { await b.setProfileStatus(p.id, "denied"); p.status = "denied"; toast(`Denied ${firstName(displayName(p))}`); animateOut(deny.closest(".person"), afterDataChange); }
+    catch (err) { toast(err.message, "err"); }
+    return;
+  }
+  const revoke = t.closest("[data-revoke]");
+  if (revoke) {
+    const p = S.profiles.find((x) => x.id === revoke.dataset.revoke);
+    if (!(await confirmDialog(`Revoke ${firstName(displayName(p))}'s access?`, "They'll be signed out of the team view and won't see tasks until you restore them. Their tasks stay in the list.", "Revoke", true))) return;
+    try { await b.setProfileStatus(p.id, "denied"); p.status = "denied"; toast(`Revoked ${firstName(displayName(p))}`); afterDataChange(); }
+    catch (err) { toast(err.message, "err"); }
+    return;
+  }
+  const edit = t.closest("[data-edit]");
+  if (edit) return openEditTask(edit.dataset.edit);
+  const del = t.closest("[data-del]");
+  if (del) {
+    const task = S.tasks.find((x) => x.id === del.dataset.del);
+    if (!(await confirmDialog("Delete task?", `“${task.title}” will be removed for everyone. This can't be undone.`, "Delete", true))) return;
+    try {
+      await b.deleteTask(task.id);
+      S.tasks = S.tasks.filter((x) => x.id !== task.id);
+      toast("Task deleted");
+      animateOut(del.closest("tr"), afterDataChange);
+    } catch (err) { toast(err.message, "err"); }
+    return;
+  }
+  const delAnn = t.closest("[data-del-ann]");
+  if (delAnn) {
+    if (!(await confirmDialog("Delete announcement?", "It will disappear from everyone's dashboard.", "Delete", true))) return;
+    try { await b.deleteAnnouncement(delAnn.dataset.delAnn); S.announcements = S.announcements.filter((x) => x.id !== delAnn.dataset.delAnn); toast("Announcement deleted"); afterDataChange(); }
+    catch (err) { toast(err.message, "err"); }
+    return;
+  }
+  const delEv = t.closest("[data-del-ev]");
+  if (delEv) {
+    if (!(await confirmDialog("Delete event?", "It will be removed from everyone's dashboard.", "Delete", true))) return;
+    try { await b.deleteEvent(delEv.dataset.delEv); S.events = S.events.filter((x) => x.id !== delEv.dataset.delEv); toast("Event deleted"); afterDataChange(); }
+    catch (err) { toast(err.message, "err"); }
+  }
+}
+function animateOut(el, done) {
+  if (!el || reduced()) return done();
+  const a = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(16px)" }], { duration: 220, easing: "ease-in", fill: "forwards" });
+  a.onfinish = done;
+}
+function onContentChange(e) {
+  const f = e.target.closest("[data-filter]");
+  if (f) { S.teamFilter[f.dataset.filter] = f.value; const r = $("[data-region=alltasks]"); r.innerHTML = allTasksRegion(); fadeUp($$("tbody tr", r), 0, 25); }
+}
+async function onContentSubmit(e) {
+  const f = e.target;
+  if (!f.matches("form")) return;
+  e.preventDefault();
+  const btn = $('button[type="submit"]', f);
+  const errEl = $("[data-err]", f);
+  if (errEl) errEl.textContent = "";
+  try {
+    if (f.matches("[data-assign-form]")) {
+      const v = readTaskForm(f);
+      setBusy(btn, true, "Assigning…");
+      const row = await S.backend.createTask({ ...v, status: "todo" });
+      if (row) S.tasks.push(row);
+      S.known.set(row?.id, row?.edited_at);
+      toast(`Task assigned to ${firstName(profileName(v.assignee_id))}`);
+      f.reset();
+      afterDataChange();
+      if (row) rowFlash(`tr[data-tid="${CSS.escape(row.id)}"]`);
+    } else if (f.matches("[data-ann-form]")) {
+      const text = f.text.value.trim();
+      if (!text) return;
+      setBusy(btn, true, "Posting…");
+      const row = await S.backend.postAnnouncement(text, displayName(S.profile));
+      if (row) S.announcements.unshift(row);
+      toast("Announcement posted");
+      f.reset();
+      afterDataChange();
+    } else if (f.matches("[data-ev-form]")) {
+      const title = f.title.value.trim(), event_date = f.event_date.value;
+      if (!title || !event_date) throw new Error("Add a title and a date.");
+      setBusy(btn, true, "Adding…");
+      const row = await S.backend.addEvent({ title, event_date, location: f.location.value.trim(), notes: f.notes.value.trim() });
+      if (row) S.events.push(row);
+      toast("Event added");
+      f.reset();
+      afterDataChange();
+    }
+  } catch (err) {
+    if (errEl) errEl.textContent = err.message; else toast(err.message, "err");
+  } finally { setBusy(btn, false); }
+}
+/* ---------------- Display names ---------------- */
+function syncNameLabels() {
+  for (const p of S.profiles) {
+    const label = displayName(p);
+    $$(`option[value="${CSS.escape(p.id)}"]`).forEach((o) => {
+      o.textContent = o.closest("[data-filter]") ? label : label + (p.id === S.profile.id ? " (you)" : "");
+    });
+  }
+}
+function applyNameChange(id) {
+  refreshChrome();
+  refreshRegions();
+  syncNameLabels();
+  const mg = $(".mobile-greet h1");
+  if (mg) mg.textContent = `${greeting()}, ${firstName(displayName(me()))}`;
+  $$(`[data-pname="${CSS.escape(id)}"]`).forEach((el) => {
+    if (!reduced()) el.animate([{ color: "var(--accent)" }, { color: "inherit" }], { duration: 1100, easing: "ease-out" });
+  });
+}
+function openNameModal(id) {
+  const p = S.profiles.find((x) => x.id === id) || (S.profile && S.profile.id === id ? S.profile : null);
+  if (!p) return;
+  const self = p.id === S.profile.id;
+  if (!self && !isAdmin()) return;
+  const current = nameLooksAuto(p) ? "" : displayName(p);
+  const title = self ? "Your profile" : `Rename ${firstName(displayName(p))}`;
+  openModal(title, `
+    <form class="inline-form" data-name-form novalidate>
+      <div class="profile-head">${avatar(displayName(p), "avatar-lg")}<div><strong data-preview-name>${esc(displayName(p))}</strong><span>${self ? "This is how your team sees you" : "Shown to everyone on the team"}</span></div></div>
+      <label class="field"><span class="field-row"><span>Display name</span><span class="count-hint" data-count>${current.length}/40</span></span>
+        <input class="input" name="display_name" maxlength="40" autocomplete="name" placeholder="e.g. Jordan Lee" value="${esc(current)}" required></label>
+      <div class="form-error" data-err></div>
+      <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">Save name</button></div>
+    </form>`, (m, close) => {
+    const f = $("form", m);
+    const input = f.display_name;
+    const prev = $("[data-preview-name]", m);
+    input.addEventListener("input", () => {
+      const v = input.value.trim();
+      $("[data-count]", m).textContent = `${input.value.length}/40`;
+      prev.textContent = v || displayName(p);
+      $(".avatar", m).textContent = initials(v || displayName(p));
+      $("[data-err]", f).textContent = "";
+    });
+    setTimeout(() => { input.focus(); input.select(); }, 60);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = $("[data-err]", f);
+      const name = input.value.trim().replace(/\s+/g, " ");
+      if (!name) { errEl.textContent = "Enter a name."; input.focus(); return; }
+      if (name.length > 40) { errEl.textContent = "Keep it to 40 characters or fewer."; return; }
+      const btn = $('button[type="submit"]', f);
+      if (name === String(p.name || "").trim()) { close(); return; }
+      setBusy(btn, true, "Saving…");
+      try {
+        const row = await S.backend.updateProfileName(p.id, name);
+        const newName = (row && row.name) || name;
+        const inList = S.profiles.find((x) => x.id === p.id);
+        if (inList) inList.name = newName;
+        if (self) { S.profile.name = newName; markNamePromptDone(); }
+        close();
+        applyNameChange(p.id);
+        toast("Name updated");
+      } catch (err) {
+        setBusy(btn, false);
+        errEl.textContent = err.message || "Couldn't save the name.";
+      }
+    });
+  });
+}
+
+function openEditTask(id) {
+  const t = S.tasks.find((x) => x.id === id);
+  if (!t) return;
+  openModal("Edit task", `<form class="inline-form" data-edit-form novalidate>${taskFormHtml(t, true)}<div class="form-error" data-err></div><div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div></form>`, (m, close) => {
+    const f = $("form", m);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $('button[type="submit"]', f);
+      try {
+        const v = readTaskForm(f, true);
+        setBusy(btn, true, "Saving…");
+        const row = await S.backend.updateTask(id, v);
+        Object.assign(t, row || v);
+        S.known.set(t.id, t.edited_at);
+        toast("Task updated");
+        close();
+        afterDataChange();
+        rowFlash(`tr[data-tid="${CSS.escape(id)}"]`);
+      } catch (err) { setBusy(btn, false); $("[data-err]", f).textContent = err.message; }
+    });
+  });
+}
+
+
+window.addEventListener("resize", () => {
+  $$(".tabs, [data-seg], [data-units]").forEach((el) => moveIndicator(el, el.matches("[data-seg], [data-units]") ? ".seg-ind" : ".tab-ind", false));
+});
+
+boot().catch((err) => {
+  console.error(err);
+  root().innerHTML = `<div class="boot"><div style="text-align:center"><p style="font-weight:600;color:var(--text)">Torque couldn't start.</p><p>${esc(err.message)}</p></div></div>`;
+});

@@ -1,0 +1,66 @@
+/* ==========================================================
+   Torque — "Soft" look override (loaded after styles.css, active with body.theme-soft)
+   Keeps blobs, frosted glass and light/dark; drops the tech touches.
+   ========================================================== */
+body.theme-soft { --mono: var(--font); --edge-glow: none; }
+
+/* Background: blobs only (no blueprint grid, dots, circuit traces or scanlines) */
+.theme-soft .bg-grid, .theme-soft .bg-traces, .theme-soft .bg-scan { display: none; }
+
+/* No cyan top-edge glows or corner brackets */
+.theme-soft .card::before, .theme-soft .dock::before, .theme-soft .auth-card::before { display: none; }
+.theme-soft .tick, .theme-soft .slash { display: none; }
+.theme-soft .card:hover { border-color: var(--glass-border); box-shadow: var(--panel-shadow), 0 14px 40px -16px rgba(20, 40, 80, .28); }
+.theme-soft .task:hover, .theme-soft .qc-item:hover { border-color: var(--border-strong); box-shadow: 0 6px 18px -10px rgba(20, 40, 80, .3); }
+.theme-soft .dock-ind::after { background: var(--accent); box-shadow: none; }
+.theme-soft .avatar-status { background: var(--ok); box-shadow: 0 0 0 2px var(--bg); }
+.theme-soft .bell-dot { box-shadow: 0 0 0 2px var(--glass-strong); }
+.theme-soft .dot-normal { background: var(--accent); }
+.theme-soft .dot-high { box-shadow: 0 0 0 3px var(--danger-soft); }
+.theme-soft .btn-glow { box-shadow: 0 1px 0 rgba(255,255,255,.2) inset, 0 6px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
+.theme-soft .card-head > svg, .theme-soft .stat .k svg, .theme-soft .robo-section h3 svg { color: var(--accent); }
+.theme-soft .input:focus, .theme-soft .select:focus, .theme-soft .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.theme-soft[data-theme="dark"] .mc-read b, [data-theme="dark"] .theme-soft .mc-read b { text-shadow: none; }
+.theme-soft .key.op { background: var(--accent-soft); color: var(--accent); }
+.theme-soft .crop-mask::after { box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+
+/* Labels: Inter, normal case, no tracking */
+.theme-soft .eyebrow, .theme-soft .panel-head h2, .theme-soft .nu-label, .theme-soft .car-tabs button,
+.theme-soft .mc-field > span, .theme-soft .mc-read .k, .theme-soft .stat .k, .theme-soft .group-head,
+.theme-soft .tbl th, .theme-soft .logo-team, .theme-soft .dock-tip, .theme-soft .mono-count,
+.theme-soft .crop-label, .theme-soft .crop-zoom .mono, .theme-soft .p-team .person-info span.mono {
+  font-family: var(--font); text-transform: none; letter-spacing: 0; font-feature-settings: "cv11", "ss01";
+}
+.theme-soft .eyebrow { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.theme-soft .panel-head h2 { font-size: 14px; font-weight: 600; color: var(--text); }
+.theme-soft .nu-label { font-size: 12px; font-weight: 600; color: var(--accent); }
+.theme-soft .nu-label::before { content: none; }
+.theme-soft .car-tabs button { font-size: 12px; font-weight: 500; }
+.theme-soft .mc-field > span, .theme-soft .mc-read .k { font-size: 11px; font-weight: 500; }
+.theme-soft .stat .k { font-size: 12px; font-weight: 500; }
+.theme-soft .group-head { font-size: 12.5px; font-weight: 600; }
+.theme-soft .tbl th { font-size: 12px; font-weight: 600; }
+.theme-soft .logo-team { font-size: 11.5px; font-weight: 500; margin-top: 1px; }
+.theme-soft .dock-tip { font-size: 12px; font-weight: 500; }
+.theme-soft .mono-count { font-size: 11.5px; font-weight: 500; border-radius: 999px; padding: 0 9px; }
+.theme-soft .crop-label, .theme-soft .crop-zoom .mono { font-size: 12px; }
+
+/* Numbers: Inter tabular figures */
+.theme-soft .mono, .theme-soft .stat .v, .theme-soft .countdown .n, .theme-soft .event-date .d, .theme-soft .calc-result,
+.theme-soft .calc-expr, .theme-soft .result .v, .theme-soft .hist-item, .theme-soft .ref-list b, .theme-soft .count-hint,
+.theme-soft .key, .theme-soft .g-num, .theme-soft .g-sub, .theme-soft .mc-read b {
+  font-family: var(--font); font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv11" 1;
+}
+.theme-soft .key { font-weight: 500; }
+.theme-soft .greet-date { letter-spacing: 0; font-size: 13px; }
+
+/* Progress ring: smooth, no gauge ticks or neon glow */
+.theme-soft .gauge .ticks { display: none; }
+.theme-soft .g-arc { filter: none; }
+.theme-soft .gauge-wrap::before { background: radial-gradient(circle, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%); }
+.theme-soft .g-track { stroke: color-mix(in srgb, var(--text) 9%, transparent); }
+.theme-soft .g-num { font-size: 28px; letter-spacing: -0.5px; }
+.theme-soft .g-sub { font-size: 9px; letter-spacing: 0; font-weight: 500; }
+.theme-soft .progress-line b { color: var(--accent); }
+[data-theme="dark"] .theme-soft .progress-line b { color: #93c5fd; }
+.theme-soft .car-dots span.on { background: var(--accent); }
