@@ -795,6 +795,7 @@ function renderView(animate) {
   else if (S.view === "vault") content.innerHTML = vaultHtml();
   content.classList.toggle("content-chat", S.view === "chat");
   bindView(content);
+  if (S.view === "home") { S.ringPct = animate ? 0 : S.ringPct; animateRing(animate ? 350 : 0); }
   if (animate) {
     if (reduced()) content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
     else fadeUp($$("[data-stagger]", content), 0, 45);
@@ -808,6 +809,7 @@ function refreshRegions() {
     const fn = REGIONS[el.dataset.region];
     if (fn) el.innerHTML = fn();
   });
+  if (S.view === "home") animateRing();
   // Keep the open task card open after a refresh.
   if (S.openTaskId) {
     const card = $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`, content);
@@ -920,6 +922,89 @@ function annRegion() {
   if (!S.announcements.length) return `<div class="empty">${ICON.mega(26)}No announcements yet</div>`;
   return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm", profileByName(cleanName(a.author_name))?.avatar_url, profileByName(cleanName(a.author_name))?.id)}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
 }
+/* ---------------- Upcoming quick panel ---------------- */
+// Mon–Sun week in the browser's local time. Returns [startStr, endStr] as YYYY-MM-DD.
+function weekRange() {
+  const t = parseDate(localDateStr());
+  const back = (t.getDay() + 6) % 7; // days since Monday
+  const mon = new Date(t.getFullYear(), t.getMonth(), t.getDate() - back, 12);
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6, 12);
+  return [localDateStr(mon), localDateStr(sun)];
+}
+const UP_LIMIT = 6;
+const UP_BUCKETS = [["overdue", "Overdue"], ["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "This week"], ["later", "Later"]];
+function upBucket(t, weekEnd) {
+  const n = daysUntil(t.due_date);
+  if (n < 0) return "overdue";
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  return t.due_date <= weekEnd ? "week" : "later";
+}
+function weekProgress() {
+  const [ws, we] = weekRange();
+  const wk = myTasks().filter((t) => t.due_date && t.due_date >= ws && t.due_date <= we);
+  return { done: wk.filter((t) => t.status === "done").length, total: wk.length };
+}
+function ringHtml() {
+  const { done, total } = weekProgress();
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const all = total > 0 && done === total;
+  const label = total ? `${done} of ${total} done this week` : "Nothing due this week";
+  const sub = !total ? "Tasks due Mon–Sun show up here" : all ? "All wrapped up. Nice work." : `${total - done} still to go`;
+  return `<div class="up-ring ${all ? "all" : ""} ${total ? "" : "none"}" role="img" aria-label="${esc(label)}">
+    <svg viewBox="0 0 80 80" width="76" height="76" aria-hidden="true">
+      <circle class="ring-track" cx="40" cy="40" r="33" pathLength="100"/>
+      <circle class="ring-fill" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - pct}" data-pct="${pct}" transform="rotate(-90 40 40)"/>
+    </svg>
+    <span class="ring-num">${total ? pct + "<small>%</small>" : "—"}</span>
+  </div>
+  <div class="up-ring-text"><strong data-ring-label>${esc(label)}</strong><span>${esc(sub)}</span></div>`;
+}
+function upcomingRegion() {
+  const [, we] = weekRange();
+  const open = myTasks().filter((t) => t.status !== "done" && t.due_date);
+  const head = `<div class="up-head">${ringHtml()}</div>`;
+  if (!open.length) return head + `<div class="empty up-empty">${ICON.check(26)}<div><strong style="color:var(--text)">You're all caught up</strong></div><div>No open tasks with a due date. Enjoy the breather.</div></div>`;
+  const order = Object.fromEntries(UP_BUCKETS.map(([k], i) => [k, i]));
+  const rows = open.map((t) => ({ t, b: upBucket(t, we) }))
+    .sort((x, y) => order[x.b] - order[y.b] || prioRank(y.t) - prioRank(x.t) || x.t.due_date.localeCompare(y.t.due_date) || x.t.title.localeCompare(y.t.title));
+  const shown = S.upAll ? rows : rows.slice(0, UP_LIMIT);
+  const groups = UP_BUCKETS.map(([k, label]) => [k, label, shown.filter((r) => r.b === k)]).filter(([, , a]) => a.length);
+  const totalIn = (k) => rows.filter((r) => r.b === k).length;
+  const body = groups.map(([k, label, arr]) => `
+    <div class="up-group up-${k}">
+      <div class="group-head"><span class="bar"></span>${label}<span class="n">${totalIn(k)}</span></div>
+      ${arr.map(({ t }) => {
+        const due = relDue(t.due_date);
+        return `<button class="up-row" data-up-open="${esc(t.id)}">
+          <span class="up-title">${esc(t.title)}</span>
+          <span class="chip prio-chip prio-${esc(t.priority || "normal")}"><span class="dot dot-${esc(t.priority || "normal")}"></span>${PRIORITY_LABEL[t.priority] || "Normal"}</span>
+          <span class="up-due ${due.cls}">${esc(due.text.replace(/^Due /, ""))}</span>
+        </button>`;
+      }).join("")}
+    </div>`).join("");
+  const more = rows.length > UP_LIMIT
+    ? `<button class="up-more" data-up-all>${S.upAll ? "Show less" : `Show all ${rows.length}`}${ICON.chev(14)}</button>` : "";
+  return head + `<div class="up-list">${body}</div>` + more;
+}
+// Animate the ring from its last drawn value to the current one.
+function animateRing(delay = 0) {
+  const c = $("[data-region=upcoming] .ring-fill");
+  if (!c) return;
+  const pct = +c.dataset.pct;
+  const from = S.ringPct == null ? 0 : S.ringPct;
+  S.ringPct = pct;
+  if (reduced() || from === pct) return;
+  c.animate([{ strokeDashoffset: 100 - from }, { strokeDashoffset: 100 - pct }], { duration: 900, delay, easing: EASE, fill: "backwards" });
+}
+function openFromUpcoming(id) {
+  const card = $(`[data-region=tasks] .task[data-id="${CSS.escape(id)}"]`);
+  if (!card) return;
+  card.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "center" });
+  if (!card.classList.contains("open")) toggleTask(card);
+  if (!reduced()) card.animate([{ boxShadow: "0 0 0 3px var(--accent-ring)" }, { boxShadow: "0 0 0 0 transparent" }], { duration: 1200, delay: 250, easing: "ease-out" });
+}
+
 function homeHtml() {
   const p = me();
   return `
@@ -928,10 +1013,16 @@ function homeHtml() {
     <div data-region="banner" data-stagger>${bannerRegion()}</div>
     <div class="stats" data-region="stats" data-stagger>${statsRegion()}</div>
     <div class="dash-grid">
+      <div class="dash-main">
       <section class="card" data-stagger>
         <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(displayName(p)) : "Assigned to you"}</span>${S.viewAsId ? "" : `<div class="right"><button class="btn btn-sm btn-primary" data-new-task>${ICON.plus(14)} New task</button></div>`}</div>
         <div class="card-body" data-region="tasks">${tasksRegion()}</div>
       </section>
+      <section class="card up-card" data-stagger data-upcoming>
+        <div class="card-head">${ICON.cal(16)}<h2>Upcoming</h2><span class="sub">By due date, then priority</span></div>
+        <div class="card-body" data-region="upcoming">${upcomingRegion()}</div>
+      </section>
+      </div>
       <div class="dash-side">
         <section class="card" data-stagger><div class="card-head">${ICON.cal(16)}<h2>Upcoming events</h2></div><div class="card-body" data-region="events">${eventsRegion()}</div></section>
         <section class="card" data-stagger><div class="card-head">${ICON.mega(16)}<h2>Announcements</h2></div><div class="card-body" data-region="ann">${annRegion()}</div></section>
@@ -958,7 +1049,7 @@ function dismissNamePrompt() {
   const a = el.animate([{ opacity: 1, transform: "none", height: h + "px" }, { opacity: 0, transform: "translateY(-6px)", height: h + "px" }], { duration: 200, easing: "ease-in", fill: "forwards" });
   a.onfinish = () => el.remove();
 }
-const REGIONS = { nameprompt: namePromptRegion, tasks: tasksRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion };
+const REGIONS = { nameprompt: namePromptRegion, tasks: tasksRegion, upcoming: upcomingRegion, stats: statsRegion, banner: bannerRegion, events: eventsRegion, ann: annRegion };
 
 function placeSeg(card, animate = true) {
   const seg = $("[data-seg]", card);
@@ -1052,6 +1143,8 @@ async function setStatus(card, status, btn) {
   setTimeout(() => {
     if (S.view !== "home") return;
     $("[data-region=stats]") && ($("[data-region=stats]").innerHTML = statsRegion());
+    const up = $("[data-region=upcoming]");
+    if (up) { up.innerHTML = upcomingRegion(); animateRing(); }
     const reg = $("[data-region=tasks]");
     if (!reg) return;
     const before = new Map($$(".task", reg).map((el) => [el.dataset.id, el.getBoundingClientRect().top]));
@@ -1077,6 +1170,14 @@ function onHomeClick(e) {
   if (segBtn) { setStatus(segBtn.closest(".task"), segBtn.dataset.status, segBtn); return true; }
   const tog = e.target.closest("[data-toggle]");
   if (tog) { toggleTask(tog.closest(".task")); return true; }
+  const upRow = e.target.closest("[data-up-open]");
+  if (upRow) { openFromUpcoming(upRow.dataset.upOpen); return true; }
+  if (e.target.closest("[data-up-all]")) {
+    S.upAll = !S.upAll;
+    const up = $("[data-region=upcoming]");
+    if (up) { up.innerHTML = upcomingRegion(); S.ringPct = +($(".ring-fill", up)?.dataset.pct || 0); }
+    return true;
+  }
   if (e.target.closest("[data-np-set]")) { openNameModal(S.profile.id); return true; }
   if (e.target.closest("[data-new-task]")) { openNewTask(); return true; }
   if (e.target.closest("[data-np-dismiss]")) { dismissNamePrompt(); return true; }

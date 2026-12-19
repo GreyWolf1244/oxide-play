@@ -79,6 +79,12 @@ function seedDemo() {
     T({ title: "Rebuild intake with flex wheels", description: "Swap the 2\" flex wheels for the 3.25\" ones and re-tension the chain.", assignee_id: archer.id, priority: "normal", category: "Build", due_date: addDays(2) }),
     T({ title: "Charge and label all batteries", description: "Every battery charged and numbered before Thursday so we can track which ones are weak.", assignee_id: daniel.id, created_by: archer.id, priority: "normal", category: "Other", due_date: addDays(4), created_at: hoursAgo(30), edited_at: hoursAgo(30) }),
     T({ title: "Print new intake spacers", description: "Four 8 mm spacers in PETG.", assignee_id: eli.id, created_by: archer.id, priority: "low", category: "Build", due_date: addDays(5), created_at: hoursAgo(28), edited_at: hoursAgo(28) }),
+    // Upcoming panel demo: a mix done/not done this week (Mon–Sun), plus later work.
+    T({ title: "Update wiring diagram", description: "Redraw after the intake motor swap.", assignee_id: daniel.id, priority: "normal", category: "Notebook", due_date: addDays(-((new Date().getDay() + 6) % 7)), status: "done", status_updated_at: hoursAgo(50), completed_at: hoursAgo(50) }),
+    T({ title: "Inventory spare motors", description: "Count 11W and 5.5W motors and note any with stripped gears.", assignee_id: daniel.id, priority: "low", category: "Build", due_date: addDays(0), status: "done", status_updated_at: hoursAgo(3), completed_at: hoursAgo(3) }),
+    T({ title: "Clean field tiles", description: "Vacuum the tiles before Tuesday's practice.", assignee_id: daniel.id, priority: "low", category: "Other", due_date: addDays(0) }),
+    T({ title: "Review match footage", description: "Note where we lose time on the intake cycle.", assignee_id: daniel.id, priority: "normal", category: "Drive practice", due_date: addDays(9) }),
+    T({ title: "Order replacement 11W motors", description: "Two spares before the qualifier.", assignee_id: daniel.id, priority: "high", category: "Build", due_date: addDays(12) }),
     T({ title: "Driver practice — 10 skills runs", description: "Record your best score.", assignee_id: archer.id, priority: "low", category: "Drive practice", due_date: addDays(-3), status: "done", status_updated_at: hoursAgo(40), completed_at: hoursAgo(40) }),
   ];
   const announcements = [
