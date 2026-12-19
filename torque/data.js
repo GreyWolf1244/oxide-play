@@ -38,6 +38,27 @@ const blobToDataUrl = (blob) => new Promise((res, rej) => { const r = new FileRe
 const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36));
 
+/* ---------- Chat + vault shared bits ---------- */
+export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
+export const VAULT_BUCKET = "vault";
+export const VAULT_MAX_BYTES = 10 * 1024 * 1024;
+export const VAULT_FILES_PER_MESSAGE = 5;
+export const ONCE_WINDOW_MS = 10 * 60 * 1000;
+export const CHAT_HISTORY = 200;
+// Storage keys allow a limited character set; the original name is kept in vault_files.name.
+export function safeObjectName(name) {
+  const base = String(name || "file").normalize("NFKD").replace(/[^\w.\-]+/g, "_").replace(/_+/g, "_").replace(/^[._]+/, "");
+  return (base || "file").slice(-100);
+}
+function vaultSizeError(file) {
+  if (!file) return new Error("Pick a file first.");
+  if (file.size > VAULT_MAX_BYTES) return new Error(`“${file.name}” is over 10 MB. Files can be up to 10 MB each.`);
+  if (!file.size) return new Error(`“${file.name}” is empty.`);
+  return null;
+}
+// Missing tables (chat.sql not run yet) surface as a clear, catchable error.
+export const isSetupError = (err) => /PGRST205|42P01|does not exist|could not find the table|schema cache|bucket not found/i.test(String((err && (err.code || "") + " " + (err.message || "")) || err));
+
 /* ==========================================================
    Demo backend
    ========================================================== */
@@ -68,7 +89,36 @@ function seedDemo() {
     { id: uid(), title: "Team build session", event_date: addDays(3), location: "School shop", notes: "" },
     { id: uid(), title: "Regional qualifier", event_date: addDays(17), location: "Fargo, ND", notes: "Load-in at 7:30 am" },
   ];
-  return { profiles: [daniel, archer, eli, maya], tasks, announcements, events, sessionUserId: daniel.id };
+  const mins = (m) => new Date(Date.now() - m * 60e3).toISOString();
+  const M = (sender, body, m) => ({ id: uid(), sender_id: sender.id, body, created_at: mins(m) });
+  const messages = [
+    M(daniel, "Morning team! Build session is still on for Tuesday at 3.", 60 * 26),
+    M(archer, "I'll bring the new flex wheels.", 60 * 25.8),
+    M(eli, "Can someone check the intake chain tension before then?", 60 * 25.5),
+    M(archer, "Uploaded the left-side auton route notes, take a look before practice.", 95),
+    M(daniel, "Nice. I'll tune the PID tonight and post the numbers.", 80),
+    M(eli, "Batteries 3 and 5 were weak last time, marking them.", 42),
+  ];
+  const reactions = [
+    { id: uid(), message_id: messages[0].id, user_id: archer.id, emoji: "👍", created_at: mins(60 * 25.9) },
+    { id: uid(), message_id: messages[0].id, user_id: eli.id, emoji: "👍", created_at: mins(60 * 25.7) },
+    { id: uid(), message_id: messages[4].id, user_id: archer.id, emoji: "🎉", created_at: mins(70) },
+  ];
+  const blobs = new Map();
+  const F = (owner, name, mime, text, m, message_id = null) => {
+    const blob = new Blob([text], { type: mime });
+    const path = `${owner.id}/${uid()}-${safeObjectName(name)}`;
+    blobs.set(path, blob);
+    return { id: uid(), path, name, size: blob.size, mime, uploader_id: owner.id, message_id, created_at: mins(m) };
+  };
+  const files = [
+    F(archer, "auton-left-route-v3.txt", "text/plain", "Left-side auton route v3\n1. Drive 24 in\n2. Turn 90 deg\n3. Score two rings\n", 95, messages[3].id),
+    F(eli, "intake-cad-notes.txt", "text/plain", "Intake CAD notes: 3.25 in flex wheels, 8 mm spacers, chain at 2 links slack.\n", 60 * 30),
+  ];
+  const vaultRequests = [
+    { id: uid(), file_id: files[0].id, requester_id: eli.id, status: "pending", created_at: mins(30), decided_at: null, decided_by: null },
+  ];
+  return { profiles: [daniel, archer, eli, maya], tasks, announcements, events, messages, reactions, files, vaultRequests, vaultGrants: [], blobs, sessionUserId: daniel.id };
 }
 
 function createDemoBackend(reason) {
@@ -88,6 +138,45 @@ function createDemoBackend(reason) {
   const needAdmin = () => { if (!isAdm()) throw new Error("Only the team admin can do that."); };
   const findTask = (id) => { const t = db.tasks.find((x) => x.id === id); if (!t || !canSee(t)) throw new Error("Task not found"); return t; };
   const TASK_FIELDS = ["title", "description", "assignee_id", "priority", "category", "due_date"];
+  // Chat simulation: a teammate types for a moment, then replies.
+  const SIM_ONLINE = ["u-archer", "u-daniel"];
+  const typingSubs = new Set();
+  const typingTo = (fromId, on) => typingSubs.forEach((s) => { if (s.userId !== fromId) s.onEvent({ id: fromId, on }); });
+  const REPLIES = ["On it 👍", "Sounds good, I'll bring the spare motors.", "Can we test that on Thursday?", "Nice, thanks!", "I'll check the notebook tonight.", "Got it."];
+  let replyBusy = false, replyN = 0;
+  function demoReplyTo(m) {
+    if (replyBusy) return;
+    const responder = ["u-archer", "u-daniel", "u-eli"].map((id) => db.profiles.find((p) => p.id === id)).find((p) => p && p.status === "approved" && p.id !== m.sender_id);
+    if (!responder) return;
+    replyBusy = true;
+    let ticks = 0;
+    setTimeout(() => {
+      typingTo(responder.id, true);
+      const iv = setInterval(() => {
+        ticks++;
+        if (ticks < 3) { typingTo(responder.id, true); return; }
+        clearInterval(iv);
+        typingTo(responder.id, false);
+        db.messages.push({ id: uid(), sender_id: responder.id, body: REPLIES[replyN++ % REPLIES.length], created_at: nowIso() });
+        replyBusy = false;
+        emit("messages");
+      }, 1000);
+    }, 700);
+  }
+  const demoHasStanding = (f) => isAdm() || f.uploader_id === db.sessionUserId || db.vaultGrants.some((g) => g.file_id === f.id && g.user_id === db.sessionUserId && g.kind === "permanent");
+  function demoCanRead(f) {
+    if (!isAppr()) return false;
+    if (demoHasStanding(f)) return true;
+    return db.vaultGrants.some((g) => g.file_id === f.id && g.user_id === db.sessionUserId && g.kind === "once" && g.used_at && Date.now() - new Date(g.used_at).getTime() < ONCE_WINDOW_MS);
+  }
+  function demoConsume(f) {
+    if (!isAppr()) return false;
+    if (demoHasStanding(f)) return true;
+    const g = db.vaultGrants.filter((x) => x.file_id === f.id && x.user_id === db.sessionUserId && x.kind === "once" && !x.used_at).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    if (!g) return false;
+    g.used_at = nowIso();
+    return true;
+  }
 
   return {
     mode: "demo",
@@ -218,6 +307,129 @@ function createDemoBackend(reason) {
     async deleteAnnouncement(id) { needAdmin(); db.announcements = db.announcements.filter((x) => x.id !== id); emit("announcements"); },
     async addEvent(e) { needAdmin(); const ev = { id: uid(), location: "", notes: "", ...e }; db.events.push(ev); emit("events"); return clone(ev); },
     async deleteEvent(id) { needAdmin(); db.events = db.events.filter((x) => x.id !== id); emit("events"); },
+    /* ---------- Chat (demo) ---------- */
+    async listMessages() {
+      if (!isAppr()) return [];
+      return clone(db.messages.slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-CHAT_HISTORY));
+    },
+    async sendMessage(body) {
+      await wait(90);
+      if (!isAppr()) throw new Error("Your account needs approval before you can chat.");
+      const text = String(body || "");
+      if (text.length > 4000) throw new Error("That message is too long (4000 characters max).");
+      const m = { id: uid(), sender_id: db.sessionUserId, body: text, created_at: nowIso() };
+      db.messages.push(m); emit("messages");
+      demoReplyTo(m);
+      return clone(m);
+    },
+    async deleteMessage(id) {
+      const m = db.messages.find((x) => x.id === id);
+      if (!m) return;
+      if (!isAdm() && m.sender_id !== db.sessionUserId) throw new Error("You can only delete your own messages.");
+      db.messages = db.messages.filter((x) => x.id !== id);
+      db.reactions = db.reactions.filter((r) => r.message_id !== id);
+      db.files.forEach((f) => { if (f.message_id === id) f.message_id = null; });
+      emit("messages");
+    },
+    async listReactions() { return isAppr() ? clone(db.reactions) : []; },
+    async toggleReaction(messageId, emoji) {
+      if (!isAppr()) throw new Error("Your account needs approval first.");
+      if (!REACTIONS.includes(emoji)) throw new Error("That reaction isn't available.");
+      if (!db.messages.some((m) => m.id === messageId)) throw new Error("That message was deleted.");
+      const i = db.reactions.findIndex((r) => r.message_id === messageId && r.user_id === db.sessionUserId && r.emoji === emoji);
+      if (i >= 0) db.reactions.splice(i, 1);
+      else db.reactions.push({ id: uid(), message_id: messageId, user_id: db.sessionUserId, emoji, created_at: nowIso() });
+      emit("message_reactions");
+      return i < 0;
+    },
+    /* ---------- Vault (demo, same rules as chat.sql) ---------- */
+    async listVaultFiles() { return isAppr() ? clone(db.files).sort((a, b) => b.created_at.localeCompare(a.created_at)) : []; },
+    async uploadVaultFile(file, { messageId = null } = {}) {
+      if (!isAppr()) throw new Error("Your account needs approval first.");
+      const bad = vaultSizeError(file); if (bad) throw bad;
+      if (messageId) { const m = db.messages.find((x) => x.id === messageId); if (!m || m.sender_id !== db.sessionUserId) throw new Error("You can only attach files to your own messages."); }
+      await wait(250);
+      const path = `${db.sessionUserId}/${uid()}-${safeObjectName(file.name)}`;
+      db.blobs.set(path, file);
+      const row = { id: uid(), path, name: String(file.name || "file").slice(0, 255), size: file.size, mime: file.type || "application/octet-stream", uploader_id: db.sessionUserId, message_id: messageId, created_at: nowIso() };
+      db.files.push(row); emit("vault_files");
+      return clone(row);
+    },
+    async listVaultRequests() {
+      if (!isAppr()) return [];
+      return clone(db.vaultRequests.filter((r) => isAdm() || r.requester_id === db.sessionUserId));
+    },
+    async listVaultGrants() {
+      if (!isAppr()) return [];
+      return clone(db.vaultGrants.filter((g) => isAdm() || g.user_id === db.sessionUserId));
+    },
+    async requestVaultAccess(fileId) {
+      await wait(120);
+      if (!isAppr()) throw new Error("Your account needs approval first.");
+      if (!db.files.some((f) => f.id === fileId)) throw new Error("That file was deleted.");
+      if (db.vaultRequests.some((r) => r.file_id === fileId && r.requester_id === db.sessionUserId && r.status === "pending")) throw new Error("You already asked for this file.");
+      const r = { id: uid(), file_id: fileId, requester_id: db.sessionUserId, status: "pending", created_at: nowIso(), decided_at: null, decided_by: null };
+      db.vaultRequests.push(r); emit("vault_requests");
+      return clone(r);
+    },
+    async cancelVaultRequest(id) {
+      const r = db.vaultRequests.find((x) => x.id === id);
+      if (!r) return;
+      if (!isAdm() && !(r.requester_id === db.sessionUserId && r.status === "pending")) throw new Error("You can't cancel that request.");
+      db.vaultRequests = db.vaultRequests.filter((x) => x.id !== id); emit("vault_requests");
+    },
+    async decideVaultRequest(id, decision) {
+      await wait(150);
+      needAdmin();
+      if (!["once", "permanent", "deny"].includes(decision)) throw new Error("Unknown decision.");
+      const r = db.vaultRequests.find((x) => x.id === id);
+      if (!r) throw new Error("That request no longer exists.");
+      if (r.status !== "pending") return;
+      r.status = decision === "deny" ? "denied" : "approved"; r.decided_at = nowIso(); r.decided_by = db.sessionUserId;
+      if (decision !== "deny") db.vaultGrants.push({ id: uid(), file_id: r.file_id, user_id: r.requester_id, kind: decision, used_at: null, created_at: nowIso(), created_by: db.sessionUserId });
+      emit("vault_requests"); emit("vault_grants");
+    },
+    async revokeVaultGrant(id) {
+      needAdmin();
+      db.vaultGrants = db.vaultGrants.filter((g) => g.id !== id); emit("vault_grants");
+    },
+    async deleteVaultFile(id) {
+      needAdmin();
+      const f = db.files.find((x) => x.id === id);
+      if (!f) return;
+      db.blobs.delete(f.path);
+      db.files = db.files.filter((x) => x.id !== id);
+      db.vaultRequests = db.vaultRequests.filter((r) => r.file_id !== id);
+      db.vaultGrants = db.vaultGrants.filter((g) => g.file_id !== id);
+      emit("vault_files"); emit("vault_requests"); emit("vault_grants");
+    },
+    // consume_vault_grant + storage select policy + createSignedUrl, simulated.
+    async openVaultFile(id) {
+      await wait(150);
+      const f = db.files.find((x) => x.id === id);
+      if (!f) throw new Error("That file was deleted.");
+      if (!demoConsume(f)) throw new Error("You don't have access to this file. Request access first.");
+      if (!demoCanRead(f)) throw new Error("You don't have access to this file.");
+      const blob = db.blobs.get(f.path);
+      if (!blob) throw new Error("That file is missing from storage.");
+      emit("vault_grants");
+      return { url: URL.createObjectURL(blob), name: f.name, revoke: true };
+    },
+    /* ---------- Realtime presence + typing (simulated teammates) ---------- */
+    joinPresence(userId, onChange) {
+      const online = new Set([userId]);
+      SIM_ONLINE.forEach((id) => { if (id !== userId && db.profiles.some((p) => p.id === id && p.status === "approved")) online.add(id); });
+      const push = () => onChange(new Set(online));
+      const t0 = setTimeout(push, 60);
+      // Eli comes online a few seconds after you arrive.
+      const t1 = setTimeout(() => { if (userId !== "u-eli") { online.add("u-eli"); push(); } }, 5000);
+      return () => { clearTimeout(t0); clearTimeout(t1); };
+    },
+    joinTyping(userId, onEvent) {
+      const sub = { userId, onEvent };
+      typingSubs.add(sub);
+      return { send() {}, leave() { typingSubs.delete(sub); } };
+    },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     // Demo-only helpers
     demoListPeople() { return clone(db.profiles); },
@@ -237,6 +449,17 @@ function createSupabaseBackend(sb, recoveryFromUrl) {
   // A password-reset link can fire PASSWORD_RECOVERY before the UI subscribes, so remember it here.
   let recovery = !!recoveryFromUrl;
   const unwrap = ({ data, error }) => { if (error) throw new Error(error.message || "Request failed"); return data; };
+  // Keeps the PostgREST error code so the UI can tell "chat.sql not run yet" apart from other failures.
+  const unwrapRaw = ({ data, error }) => { if (error) { const e = new Error(error.message || "Request failed"); e.code = error.code; throw e; } return data; };
+  function vaultStorageError(err) {
+    const m = String((err && (err.message || err.error)) || err || "");
+    const code = String((err && (err.statusCode || err.status)) || "");
+    if (/maximum allowed size|too large|payload/i.test(m) || code === "413") return new Error("That file is over 10 MB.");
+    if (/bucket not found/i.test(m)) { const e = new Error("The file vault isn't set up yet."); e.code = "PGRST205"; return e; }
+    if (/row-level security|unauthori|not allowed|permission|forbidden|403|not found|object not found/i.test(m + code)) return new Error("You don't have access to this file.");
+    if (/failed to fetch|network/i.test(m)) return new Error("Couldn't reach the server. Check your connection and try again.");
+    return new Error(m || "Something went wrong with that file.");
+  }
 
   sb.auth.onAuthStateChange((evt, session) => {
     cachedUser = session?.user || null;
@@ -364,9 +587,105 @@ function createSupabaseBackend(sb, recoveryFromUrl) {
     async deleteAnnouncement(id) { unwrap(await sb.from("announcements").delete().eq("id", id)); },
     async addEvent(e) { return unwrap(await sb.from("events").insert(e).select().single()); },
     async deleteEvent(id) { unwrap(await sb.from("events").delete().eq("id", id)); },
+    /* ---------- Chat ---------- */
+    async listMessages() {
+      const rows = unwrapRaw(await sb.from("messages").select("*").order("created_at", { ascending: false }).limit(CHAT_HISTORY));
+      return (rows || []).reverse();
+    },
+    async sendMessage(body) {
+      const u = cachedUser || (await this.getUser());
+      if (!u) throw new Error("Sign in first.");
+      return unwrapRaw(await sb.from("messages").insert({ sender_id: u.id, body: String(body || "") }).select().single());
+    },
+    async deleteMessage(id) {
+      const rows = unwrapRaw(await sb.from("messages").delete().eq("id", id).select("id"));
+      if (!rows || !rows.length) throw new Error("You can only delete your own messages.");
+    },
+    // Reactions on the loaded history: a reaction is never older than its message.
+    async listReactions(sinceIso) {
+      let q = sb.from("message_reactions").select("*");
+      if (sinceIso) q = q.gte("created_at", sinceIso);
+      return unwrapRaw(await q.limit(2000));
+    },
+    async toggleReaction(messageId, emoji) {
+      const u = cachedUser || (await this.getUser());
+      if (!u) throw new Error("Sign in first.");
+      if (!REACTIONS.includes(emoji)) throw new Error("That reaction isn't available.");
+      const del = unwrapRaw(await sb.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", u.id).eq("emoji", emoji).select("id"));
+      if (del && del.length) return false;
+      const ins = await sb.from("message_reactions").insert({ message_id: messageId, user_id: u.id, emoji });
+      if (ins.error && ins.error.code !== "23505") throw new Error(ins.error.message);
+      return true;
+    },
+    /* ---------- Vault ---------- */
+    async listVaultFiles() { return unwrapRaw(await sb.from("vault_files").select("*").order("created_at", { ascending: false }).limit(1000)); },
+    async uploadVaultFile(file, { messageId = null } = {}) {
+      const u = cachedUser || (await this.getUser());
+      if (!u) throw new Error("Sign in first.");
+      const bad = vaultSizeError(file); if (bad) throw bad;
+      const bucket = sb.storage.from(VAULT_BUCKET);
+      const path = `${u.id}/${uid()}-${safeObjectName(file.name)}`;
+      const mime = file.type || "application/octet-stream";
+      const up = await bucket.upload(path, file, { contentType: mime, upsert: false, cacheControl: "3600" });
+      if (up.error) throw vaultStorageError(up.error);
+      const res = await sb.from("vault_files").insert({ path, name: String(file.name || "file").slice(0, 255), size: file.size, mime, uploader_id: u.id, message_id: messageId }).select().single();
+      if (res.error) { bucket.remove([path]).catch(() => {}); throw vaultStorageError(res.error); }
+      return res.data;
+    },
+    async listVaultRequests() { return unwrapRaw(await sb.from("vault_requests").select("*").order("created_at", { ascending: false }).limit(1000)); },
+    async listVaultGrants() { return unwrapRaw(await sb.from("vault_grants").select("*").order("created_at", { ascending: false }).limit(1000)); },
+    async requestVaultAccess(fileId) {
+      const u = cachedUser || (await this.getUser());
+      if (!u) throw new Error("Sign in first.");
+      const res = await sb.from("vault_requests").insert({ file_id: fileId, requester_id: u.id }).select().single();
+      if (res.error) throw new Error(res.error.code === "23505" ? "You already asked for this file." : res.error.message);
+      return res.data;
+    },
+    async cancelVaultRequest(id) { unwrapRaw(await sb.from("vault_requests").delete().eq("id", id)); },
+    async decideVaultRequest(id, decision) { unwrapRaw(await sb.rpc("decide_vault_request", { p_request_id: id, p_decision: decision })); },
+    async revokeVaultGrant(id) {
+      const rows = unwrapRaw(await sb.from("vault_grants").delete().eq("id", id).select("id"));
+      if (!rows || !rows.length) throw new Error("Only the team admin can revoke access.");
+    },
+    async deleteVaultFile(id) {
+      const f = unwrapRaw(await sb.from("vault_files").select("id, path").eq("id", id).maybeSingle());
+      if (!f) return;
+      const rm = await sb.storage.from(VAULT_BUCKET).remove([f.path]);
+      if (rm.error) throw vaultStorageError(rm.error);
+      const rows = unwrapRaw(await sb.from("vault_files").delete().eq("id", id).select("id"));
+      if (!rows || !rows.length) throw new Error("Only the team admin can delete files.");
+    },
+    // Spend a one-time grant if needed (no-op for uploader/admin/permanent), then a 60 s signed link.
+    async openVaultFile(id) {
+      const f = unwrapRaw(await sb.from("vault_files").select("id, path, name").eq("id", id).maybeSingle());
+      if (!f) throw new Error("That file was deleted.");
+      const ok = unwrapRaw(await sb.rpc("consume_vault_grant", { p_file_id: id }));
+      if (!ok) throw new Error("You don't have access to this file. Request access first.");
+      const res = await sb.storage.from(VAULT_BUCKET).createSignedUrl(f.path, 60, { download: f.name });
+      if (res.error || !res.data) throw vaultStorageError(res.error || "Couldn't open the file.");
+      return { url: res.data.signedUrl, name: f.name, revoke: false };
+    },
+    /* ---------- Realtime presence + typing ---------- */
+    joinPresence(userId, onChange) {
+      const ch = sb.channel("torque-online", { config: { presence: { key: userId } } });
+      ch.on("presence", { event: "sync" }, () => onChange(new Set(Object.keys(ch.presenceState()))));
+      ch.subscribe(async (status) => {
+        if (status === "SUBSCRIBED") { try { await ch.track({ at: nowIso() }); } catch (err) { console.warn("[Torque] presence track failed", err); } }
+      });
+      return () => { try { ch.untrack(); } catch (_) {} try { sb.removeChannel(ch); } catch (_) {} };
+    },
+    joinTyping(userId, onEvent) {
+      const ch = sb.channel("torque-chat-typing", { config: { broadcast: { self: false } } });
+      ch.on("broadcast", { event: "typing" }, ({ payload }) => { if (payload && payload.id && payload.id !== userId) onEvent(payload); });
+      ch.subscribe();
+      return {
+        send(on) { try { ch.send({ type: "broadcast", event: "typing", payload: { id: userId, on: !!on } }); } catch (_) {} },
+        leave() { try { sb.removeChannel(ch); } catch (_) {} },
+      };
+    },
     subscribe(cb) {
       const ch = sb.channel("torque-live");
-      for (const table of ["tasks", "profiles", "announcements", "events"]) {
+      for (const table of ["tasks", "profiles", "announcements", "events", "messages", "message_reactions", "vault_files", "vault_requests", "vault_grants"]) {
         ch.on("postgres_changes", { event: "*", schema: "public", table }, () => cb(table));
       }
       ch.subscribe();

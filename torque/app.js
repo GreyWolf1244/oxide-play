@@ -1,5 +1,5 @@
 // Torque — UI
-import { createBackend, localDateStr } from "./data.js";
+import { createBackend, localDateStr, REACTIONS, VAULT_MAX_BYTES, VAULT_FILES_PER_MESSAGE, ONCE_WINDOW_MS, isSetupError } from "./data.js";
 import { playIntro, prefersReducedMotion } from "./intro.js";
 import { mountCalculator, moveIndicator } from "./calc.js";
 import { ADMIN_EMAIL, TEAM_NAME } from "./config.js";
@@ -35,6 +35,15 @@ const ICON = {
   user: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>', s),
   eye: (s) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
   google: () => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
+  chat: (s) => svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>', s, 2),
+  vault: (s) => svg('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5V7M12 17v-1.5M15.5 12H17M7 12h1.5M7 20v1.5M17 20v1.5"/>', s),
+  clip: (s) => svg('<path d="m21.4 11.1-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2L10.2 17a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/>', s),
+  mic: (s) => svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', s, 2),
+  smile: (s) => svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>', s),
+  file: (s) => svg('<path d="M14 2.5H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5z"/><path d="M14 2.5v5h5"/>', s),
+  download: (s) => svg('<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>', s),
+  lock: (s) => svg('<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>', s),
+  arrowDown: (s) => svg('<path d="M12 5v14M6 13l6 6 6-6"/>', s),
   spinner: (s = 16) => `<svg class="spin" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>`,
 };
 // Gear-inspired logo mark: an 8-tooth gear with a hub.
@@ -73,15 +82,16 @@ const AV = [["#2563eb", "#7c3aed"], ["#0891b2", "#2563eb"], ["#16a34a", "#0d9488
 // Initials avatar with an optional photo layered on top. If the photo is missing or fails to load,
 // the image removes itself and the colored initials underneath show through.
 const safeImgUrl = (u) => (typeof u === "string" && /^(https:|blob:|data:image\/)/i.test(u.trim()) ? u.trim() : "");
-function avatar(name, cls = "", url = "") {
+function avatar(name, cls = "", url = "", uid = "") {
   let h = 0; for (const c of String(name || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const [a, b] = AV[h % AV.length];
   const src = safeImgUrl(url);
   const img = src ? `<img class="av-img" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode&&this.parentNode.classList.remove('has-img');this.remove()">` : "";
-  return `<span class="avatar ${cls}${src ? " has-img" : ""}" style="--av1:${a};--av2:${b}"><span class="av-ini">${esc(initials(name))}</span>${img}</span>`;
+  const on = uid && S.online && S.online.has(uid);
+  return `<span class="avatar ${cls}${src ? " has-img" : ""}${on ? " online" : ""}" style="--av1:${a};--av2:${b}"${uid ? ` data-uid="${esc(uid)}"` : ""}><span class="av-ini">${esc(initials(name))}</span>${img}</span>`;
 }
 // Avatar for a profile row (uses its photo when it has one).
-const avatarOf = (p, cls = "") => avatar(displayName(p), cls, p && p.avatar_url);
+const avatarOf = (p, cls = "") => avatar(displayName(p), cls, p && p.avatar_url, p && p.id);
 const profileById = (id) => S.profiles.find((x) => x.id === id) || (S.profile && S.profile.id === id ? S.profile : null);
 // Announcements only store the author's name; match it back to a profile for the photo.
 function profileByName(n) {
@@ -231,6 +241,24 @@ const S = {
   unsub: null,
   pollTimer: null,
   authTab: "signin",
+  // Chat + vault
+  messages: [],
+  reactions: [],
+  files: [],
+  vreqs: [],
+  vgrants: [],
+  chatReady: null, // null = not loaded, false = chat.sql not run yet
+  chatSeenAt: "",
+  outbox: [], // messages being sent (optimistic)
+  uploading: new Map(), // message id -> [{ key, name, size }]
+  pendingFiles: [], // composer attachments
+  drafts: "",
+  online: new Set(),
+  typers: new Map(), // user id -> expiry ms
+  presenceLeave: null,
+  typing: null,
+  typingSentAt: 0,
+  typingStopT: null,
 };
 const root = () => $("#root");
 const isDemo = () => S.backend && S.backend.mode === "demo";
@@ -249,6 +277,7 @@ const demoPill = () => (isDemo() ? `<span class="pill-demo" title="${esc(S.backe
 
 function stopLive() {
   S.timers.forEach(clearInterval); S.timers = [];
+  leaveRealtimeExtras();
   if (S.unsub) { S.unsub(); S.unsub = null; }
   if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; }
   if (S.calc) { S.calc.destroy(); S.calc = null; }
@@ -497,6 +526,7 @@ async function loadAll() {
   S.tasks = tasks || [];
   S.announcements = (announcements || []).slice().sort((a, b2) => String(b2.created_at).localeCompare(String(a.created_at)));
   S.events = events || [];
+  await loadChat();
 }
 const ts = (iso) => (iso ? new Date(iso).getTime() : 0);
 function computeChanges() {
@@ -526,8 +556,12 @@ function detectLiveChanges() {
 function navItems() {
   const open = myTasks().filter((t) => t.status !== "done").length;
   const pending = S.profiles.filter((p) => p.status === "pending").length;
+  const unread = chatUnread();
+  const vaultN = vaultBadgeCount();
   const items = [
     { id: "home", label: "Home", icon: ICON.home, count: open },
+    { id: "chat", label: "Chat", icon: ICON.chat, count: unread, alert: unread > 0 },
+    { id: "vault", label: "Vault", icon: ICON.vault, count: vaultN, alert: vaultN > 0 },
     { id: "calc", label: "Calculator", icon: ICON.calc },
   ];
   if (adminView()) items.push({ id: "team", label: "Team", icon: ICON.team, count: pending, alert: pending > 0 });
@@ -538,19 +572,19 @@ function sidebarHtml() {
   return `
     ${logoHtml(true)}
     <div class="nav-section">Workspace</div>
-    ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count">${n.count}</span>` : ""}</button>`).join("")}
+    ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count${n.alert ? " alert" : ""}" data-count-for="${n.id}">${n.count > 99 ? "99+" : n.count}</span>` : ""}</button>`).join("")}
     <div class="sidebar-foot">
       ${isDemo() ? `<div class="view-as"><span>${ICON.eye(15)}</span><span style="flex:1;min-width:0">Demo: ${esc(firstName(displayName(S.profile)))} <span style="color:var(--text-3)">(${isAdmin() ? "admin" : "member"})</span></span><button class="btn btn-sm" data-demo-switch>Switch</button></div>` : ""}
       <button class="nav-item" data-theme-toggle><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
     </div>`;
 }
 function tabbarHtml() {
-  return navItems().map((n) => `<button class="${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(22)}<span>${n.label}</span>${n.alert ? `<span class="tb-badge">${n.count}</span>` : ""}</button>`).join("");
+  return navItems().map((n) => `<button class="${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(22)}<span>${n.label}</span>${n.alert ? `<span class="tb-badge">${n.count > 99 ? "99+" : n.count}</span>` : ""}</button>`).join("");
 }
 function topbarHtml() {
   const p = me();
-  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team", assigned: "Assigned by me" };
-  const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}`, assigned: "Tasks you've handed to teammates" };
+  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team", assigned: "Assigned by me", chat: "Team chat", vault: "File vault" };
+  const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}`, assigned: "Tasks you've handed to teammates", chat: `Everyone on ${TEAM_NAME}`, vault: isAdmin() ? "Team files and who can open them" : "Team files. Ask the admin for access to others' files" };
   return `
     <span class="mobile-logo">${logoHtml(false)}</span>
     <div class="greet"><h1>${titles[S.view]}</h1><p>${subs[S.view]}</p></div>
@@ -611,6 +645,7 @@ async function demoSwitchTo(id) {
     S.prevSeen = S.profile.last_seen_at;
     S.view = "home"; S.viewAsId = null; S.openTaskId = null; S.bannerDismissed = false;
     S.teamFilter = { member: "", status: "" };
+    resetChatLocal();
     await loadAll();
     computeChanges();
     renderShell();
@@ -665,6 +700,7 @@ function closeMenu() {
    ========================================================== */
 async function enterApp() {
   stopLive();
+  resetChatLocal();
   S.prevSeen = S.profile.last_seen_at;
   S.view = "home";
   S.viewAsId = null;
@@ -722,10 +758,12 @@ async function refetch() {
     refreshChrome();
     refreshRegions();
     syncNameLabels();
+    if (S.view === "chat") renderChatLog();
   } catch (err) { console.warn("[Torque] refetch failed", err); }
 }
 function startLive() {
-  try { S.unsub = S.backend.subscribe(() => scheduleRefetch()); } catch (err) { console.warn("Realtime unavailable", err); }
+  try { S.unsub = S.backend.subscribe((table) => (CHAT_TABLES.has(table) ? scheduleChatRefetch() : scheduleRefetch())); } catch (err) { console.warn("Realtime unavailable", err); }
+  joinRealtimeExtras();
   S.timers.push(setInterval(() => { if (!document.hidden) refetch(); }, 30000));
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.timers.length && S.profile?.status === "approved") scheduleRefetch(50); });
@@ -738,6 +776,7 @@ function switchView(v) {
   if (v === S.view) return;
   if (v === "team" && !adminView()) return;
   closeMenu();
+  if (S.view === "chat") leaveChatView();
   const content = $("[data-content]");
   const go = () => { S.view = v; refreshChrome(); renderView(true); window.scrollTo({ top: 0 }); };
   if (reduced() || !content) return go();
@@ -752,6 +791,9 @@ function renderView(animate) {
   else if (S.view === "calc") content.innerHTML = calcHtml();
   else if (S.view === "team") content.innerHTML = teamHtml();
   else if (S.view === "assigned") content.innerHTML = assignedHtml();
+  else if (S.view === "chat") content.innerHTML = chatHtml();
+  else if (S.view === "vault") content.innerHTML = vaultHtml();
+  content.classList.toggle("content-chat", S.view === "chat");
   bindView(content);
   if (animate) {
     if (reduced()) content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
@@ -776,6 +818,7 @@ function bindView(content) {
   if (S.view === "home") bindHome(content);
   if (S.view === "calc") S.calc = mountCalculator($("[data-calc]", content));
   if (S.view === "team") bindTeam(content);
+  if (S.view === "chat") bindChat(content);
 }
 
 /* ---------------- Home ---------------- */
@@ -831,7 +874,7 @@ function taskCardHtml(t) {
           </div>
           <span class="stamp">${t.priority === "high" ? "High priority · " : ""}${t.status_updated_at ? "Status updated " + timeAgo(t.status_updated_at) : "Assigned " + timeAgo(t.created_at)}</span>
         </div>
-        ${byOther ? `<div class="assigned-by" data-assigned-by>${avatar(byOther, "avatar-xs", profileById(t.created_by)?.avatar_url)}<span>Assigned by <strong>${esc(byOther)}</strong></span></div>` : ""}
+        ${byOther ? `<div class="assigned-by" data-assigned-by>${avatar(byOther, "avatar-xs", profileById(t.created_by)?.avatar_url, t.created_by)}<span>Assigned by <strong>${esc(byOther)}</strong></span></div>` : ""}
         ${canManageTask(t) ? `<div class="task-manage"><button class="btn btn-sm" data-edit="${esc(t.id)}">${ICON.edit(14)} Edit</button><button class="btn btn-sm btn-ghost btn-danger" data-del="${esc(t.id)}">${ICON.trash(14)} Delete</button></div>` : ""}
       </div>
     </div>
@@ -875,7 +918,7 @@ function eventsRegion() {
 }
 function annRegion() {
   if (!S.announcements.length) return `<div class="empty">${ICON.mega(26)}No announcements yet</div>`;
-  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm", profileByName(cleanName(a.author_name))?.avatar_url)}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
+  return S.announcements.slice(0, 6).map((a) => `<div class="ann"><div class="ann-head">${avatar(cleanName(a.author_name) || "Admin", "avatar-sm", profileByName(cleanName(a.author_name))?.avatar_url, profileByName(cleanName(a.author_name))?.id)}<strong>${esc(cleanName(a.author_name) || "Admin")}</strong><span>${timeAgo(a.created_at)}</span></div><p>${esc(a.text)}</p></div>`).join("");
 }
 function homeHtml() {
   const p = me();
@@ -1090,7 +1133,7 @@ function taskFormHtml(t = {}, withStatus = false) {
       <label class="field span-2"><span>Description</span><textarea class="textarea" name="description" placeholder="Details, steps, links…">${esc(t.description || "")}</textarea></label>
       <label class="field"><span>Assign to</span><select class="select" name="assignee_id" required>
         <option value="" disabled ${t.assignee_id ? "" : "selected"}>Choose a member</option>
-        ${approvedPeople().map((p) => opt(p.id, displayName(p) + (p.id === S.profile.id ? " (you)" : ""), p.id === t.assignee_id)).join("")}
+        ${approvedPeople().map((p) => opt(p.id, pickerLabel(p), p.id === t.assignee_id)).join("")}
       </select></label>
       <label class="field"><span>Due date</span><input class="input" type="date" name="due_date" value="${esc(t.due_date || "")}"></label>
       <label class="field"><span>Priority</span><select class="select" name="priority">${["low", "normal", "high"].map((p) => opt(p, PRIORITY_LABEL[p], (t.priority || "normal") === p)).join("")}</select></label>
@@ -1147,7 +1190,7 @@ function allTasksRegion() {
       const nm = profileName(t.assignee_id);
       return `<tr data-tid="${esc(t.id)}">
         <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.created_by && t.created_by !== S.profile.id ? " · by " + esc(firstName(creatorName(t))) : ""}</span></td>
-        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url)}${esc(firstName(nm))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url, t.assignee_id)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
         <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
         <td class="hide-m"><span style="display:inline-flex;align-items:center;gap:6px"><span class="dot dot-${t.priority}"></span>${PRIORITY_LABEL[t.priority]}</span></td>
@@ -1227,6 +1270,7 @@ function rowFlash(sel) {
 }
 async function onContentClick(e) {
   if (S.view === "home" && onHomeClick(e)) return;
+  if ((S.view === "chat" || S.view === "vault") && onChatVaultClick(e)) return;
   const t = e.target;
   // Task actions work in every view; permissions are checked inside (admin or the task's creator).
   if (t.closest("[data-new-task]")) return openNewTask();
@@ -1308,6 +1352,8 @@ function animateOut(el, done) {
   a.onfinish = done;
 }
 function onContentChange(e) {
+  const vu = e.target.closest("[data-vault-upload]");
+  if (vu) { const fs = [...(vu.files || [])]; vu.value = ""; vaultUploadFiles(fs); return; }
   const f = e.target.closest("[data-filter]");
   if (f) { S.teamFilter[f.dataset.filter] = f.value; const r = $("[data-region=alltasks]"); r.innerHTML = allTasksRegion(); fadeUp($$("tbody tr", r), 0, 25); }
 }
@@ -1357,7 +1403,7 @@ function syncNameLabels() {
   for (const p of S.profiles) {
     const label = displayName(p);
     $$(`option[value="${CSS.escape(p.id)}"]`).forEach((o) => {
-      o.textContent = o.closest("[data-filter]") ? label : label + (p.id === S.profile.id ? " (you)" : "");
+      o.textContent = o.closest("[data-filter]") ? label : pickerLabel(p);
     });
   }
 }
@@ -1725,7 +1771,7 @@ function assignedRegion() {
       const nm = profileName(t.assignee_id);
       return `<tr data-tid="${esc(t.id)}">
         <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.priority === "high" ? " · High priority" : ""}</span></td>
-        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap" data-assignee>${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url)}${esc(firstName(nm))}</span></td>
+        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap" data-assignee>${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url, t.assignee_id)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
         <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
         <td><div class="row-actions"><button class="icon-btn" data-edit="${esc(t.id)}" aria-label="Edit">${ICON.edit(15)}</button><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Delete" style="color:var(--danger)">${ICON.trash(15)}</button></div></td>
@@ -1789,6 +1835,770 @@ function openEditTask(id) {
   });
 }
 
+
+/* ==========================================================
+   Team chat + file vault
+   ========================================================== */
+const CHAT_TABLES = new Set(["messages", "message_reactions", "vault_files", "vault_requests", "vault_grants"]);
+const VAULT_TOTAL_BYTES = 1024 * 1024 * 1024; // Supabase free plan storage
+const nameOf = (id) => { const p = profileById(id); return p ? displayName(p) : "Former member"; };
+const listNames = (arr) => (arr.length <= 1 ? arr.join("") : arr.length === 2 ? `${arr[0]} and ${arr[1]}` : `${arr.slice(0, -1).join(", ")} and ${arr[arr.length - 1]}`);
+const pickerLabel = (p) => displayName(p) + (p.id === S.profile.id ? " (you)" : "") + (S.online.has(p.id) && p.id !== S.profile.id ? "  🟢" : "");
+const clockTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+function dayLabel(iso) {
+  const d = new Date(iso); const k = localDateStr(d);
+  const n = daysUntil(k);
+  if (n === 0) return "Today";
+  if (n === -1) return "Yesterday";
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+function fmtSize(b) {
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`;
+  return `${(b / 1073741824).toFixed(2)} GB`;
+}
+function linkify(text) {
+  return esc(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+}
+function fileKind(f) {
+  const n = String(f.name || "").toLowerCase(), m = String(f.mime || "");
+  if (m.startsWith("image/")) return "img";
+  if (m === "application/pdf" || n.endsWith(".pdf")) return "pdf";
+  if (/\.(zip|7z|rar|gz|tar)$/.test(n)) return "zip";
+  if (/\.(stl|step|stp|f3d|ipt|iam|sldprt|sldasm)$/.test(n)) return "cad";
+  if (/\.(py|cpp|c|h|hpp|js|json|v5python|v5blocks|v5cpp)$/.test(n)) return "code";
+  return "doc";
+}
+const fileExt = (f) => { const m = /\.([a-z0-9]{1,5})$/i.exec(String(f.name || "")); return m ? m[1].toUpperCase() : "FILE"; };
+
+/* ---------- Unread + badges ---------- */
+const chatSeenKey = () => "torque-chat-seen:" + (S.profile?.id || "");
+function loadChatSeen() {
+  try { S.chatSeenAt = localStorage.getItem(chatSeenKey()) || ""; } catch (_) { S.chatSeenAt = ""; }
+  if (!S.chatSeenAt) S.chatSeenAt = S.prevSeen || new Date().toISOString();
+}
+function markChatSeen() {
+  if (S.view !== "chat" || document.hidden) return;
+  const last = S.messages[S.messages.length - 1];
+  if (!last || ts(last.created_at) <= ts(S.chatSeenAt)) return;
+  S.chatSeenAt = last.created_at;
+  try { localStorage.setItem(chatSeenKey(), S.chatSeenAt); } catch (_) {}
+  refreshChromeCounts();
+}
+function chatUnread() {
+  if (!S.profile || S.chatReady !== true) return 0;
+  if (!S.chatSeenAt) loadChatSeen();
+  const seen = ts(S.chatSeenAt);
+  return S.messages.filter((m) => m.sender_id !== S.profile.id && ts(m.created_at) > seen).length;
+}
+function vaultBadgeCount() {
+  if (!S.profile || S.chatReady !== true) return 0;
+  if (isAdmin()) return S.vreqs.filter((r) => r.status === "pending").length;
+  return S.vgrants.filter((g) => g.user_id === S.profile.id && g.kind === "once" && !g.used_at).length;
+}
+
+/* ---------- Loading ---------- */
+async function loadChat() {
+  const b = S.backend;
+  if (!b.listMessages) return;
+  try {
+    const msgs = await b.listMessages();
+    const since = msgs.length ? msgs[0].created_at : null;
+    const [reactions, files, vreqs, vgrants] = await Promise.all([b.listReactions(since), b.listVaultFiles(), b.listVaultRequests(), b.listVaultGrants()]);
+    S.messages = msgs || [];
+    S.reactions = reactions || [];
+    S.files = files || [];
+    S.vreqs = vreqs || [];
+    S.vgrants = vgrants || [];
+    S.chatReady = true;
+    // Drop optimistic copies the server already has.
+    S.outbox = S.outbox.filter((o) => !o.serverId || !S.messages.some((m) => m.id === o.serverId));
+  } catch (err) {
+    if (isSetupError(err)) S.chatReady = false;
+    else console.warn("[Torque] chat load failed", err);
+  }
+}
+let chatRefetchT = null;
+function scheduleChatRefetch(delay = 150) { clearTimeout(chatRefetchT); chatRefetchT = setTimeout(refetchChat, delay); }
+async function refetchChat() {
+  if (!S.profile || S.profile.status !== "approved") return;
+  await loadChat();
+  refreshChromeCounts();
+  if (S.view === "chat") renderChatLog();
+  refreshRegions();
+}
+function resetChatLocal() {
+  S.outbox = []; S.uploading = new Map(); S.pendingFiles = []; S.typers = new Map(); S.chatSeenAt = ""; S.chatReady = null;
+}
+
+/* ---------- Presence + typing ---------- */
+function joinRealtimeExtras() {
+  leaveRealtimeExtras();
+  const b = S.backend, uid = S.profile && S.profile.id;
+  if (!uid || !b.joinPresence) return;
+  try { S.presenceLeave = b.joinPresence(uid, (set) => { S.online = set; paintPresence(); }); } catch (err) { console.warn("[Torque] presence unavailable", err); }
+  try { S.typing = b.joinTyping(uid, onTypingEvent); } catch (err) { console.warn("[Torque] typing channel unavailable", err); }
+  S.timers.push(setInterval(pruneTypers, 500));
+}
+function leaveRealtimeExtras() {
+  stopDict();
+  if (S.presenceLeave) { try { S.presenceLeave(); } catch (_) {} S.presenceLeave = null; }
+  if (S.typing) { try { S.typing.leave(); } catch (_) {} S.typing = null; }
+  clearTimeout(S.typingStopT); S.typingSentAt = 0;
+  S.online = new Set(); S.typers = new Map();
+}
+function paintPresence() {
+  $$(".avatar[data-uid]").forEach((el) => el.classList.toggle("online", S.online.has(el.dataset.uid)));
+  const side = $("[data-region=chatpeople]");
+  if (side) side.innerHTML = chatPeopleRegion();
+  const oc = $("[data-online-count]");
+  if (oc) oc.textContent = onlineCountText();
+  syncNameLabels();
+}
+function onTypingEvent(ev) {
+  if (!ev || !ev.id || (S.profile && ev.id === S.profile.id)) return;
+  if (ev.on) S.typers.set(ev.id, Date.now() + 3000); else S.typers.delete(ev.id);
+  renderTyping();
+}
+function pruneTypers() {
+  let changed = false;
+  for (const [id, exp] of S.typers) if (exp < Date.now()) { S.typers.delete(id); changed = true; }
+  if (changed) renderTyping();
+}
+function typingText() {
+  const names = [...S.typers.keys()].filter((id) => profileById(id)).map((id) => firstName(nameOf(id)));
+  if (!names.length) return "";
+  if (names.length === 1) return `${names[0]} is typing…`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
+  return "Several people are typing…";
+}
+function renderTyping() {
+  const el = $("[data-typing]");
+  if (!el) return;
+  const t = typingText();
+  el.innerHTML = t ? `<span class="tdots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(t)}</span>` : "";
+  el.classList.toggle("on", !!t);
+}
+function pingTyping() {
+  if (!S.typing) return;
+  const now = Date.now();
+  if (now - S.typingSentAt > 1500) { S.typingSentAt = now; S.typing.send(true); }
+  clearTimeout(S.typingStopT);
+  S.typingStopT = setTimeout(stopTyping, 2500);
+}
+function stopTyping() {
+  clearTimeout(S.typingStopT);
+  if (S.typingSentAt && S.typing) S.typing.send(false);
+  S.typingSentAt = 0;
+}
+
+/* ---------- Vault access rules (mirror chat.sql) ---------- */
+function fileAccess(f) {
+  const myId = S.profile.id;
+  if (isAdmin()) return { state: "admin" };
+  if (f.uploader_id === myId) return { state: "own" };
+  const mine = S.vgrants.filter((g) => g.file_id === f.id && g.user_id === myId);
+  if (mine.some((g) => g.kind === "permanent")) return { state: "perm" };
+  if (mine.some((g) => g.kind === "once" && !g.used_at)) return { state: "once" };
+  const reqs = S.vreqs.filter((r) => r.file_id === f.id && r.requester_id === myId).sort((a, b) => ts(b.created_at) - ts(a.created_at));
+  if (reqs[0] && reqs[0].status === "pending") return { state: "pending", req: reqs[0] };
+  const spent = mine.some((g) => g.kind === "once" && g.used_at);
+  return { state: "none", denied: !!(reqs[0] && reqs[0].status === "denied"), spent };
+}
+const ACCESS_LABEL = { admin: "Open", own: "Open", perm: "Open", once: "One-time available", pending: "Pending", none: "Request access" };
+function accessChip(a) {
+  const cls = { admin: "acc-open", own: "acc-open", perm: "acc-open", once: "acc-once", pending: "acc-pending", none: "acc-none" }[a.state];
+  const extra = a.state === "perm" ? " · permanent" : a.state === "none" && a.spent ? " · one-time used" : a.state === "none" && a.denied ? " · denied" : "";
+  return `<span class="chip acc-chip ${cls}" data-access="${a.state}">${ACCESS_LABEL[a.state]}${extra}</span>`;
+}
+function accessButton(f, a, small = true) {
+  const sz = small ? "btn-sm" : "";
+  if (a.state === "admin" || a.state === "own" || a.state === "perm") return `<button class="btn ${sz}" data-vopen="${esc(f.id)}">${ICON.download(14)} Download</button>`;
+  if (a.state === "once") return `<button class="btn ${sz} btn-primary" data-vopen="${esc(f.id)}">${ICON.download(14)} Download once</button>`;
+  if (a.state === "pending") return `<button class="btn ${sz} btn-ghost" data-vcancel="${esc(a.req.id)}" title="Cancel request">Pending · Cancel</button>`;
+  return `<button class="btn ${sz}" data-vreq="${esc(f.id)}">${ICON.lock(14)} Request access</button>`;
+}
+function fileIcon(f) { return `<span class="file-ico fk-${fileKind(f)}">${ICON.file(18)}<b>${esc(fileExt(f))}</b></span>`; }
+function fileCardHtml(f) {
+  const a = fileAccess(f);
+  return `<div class="file-card" data-fid="${esc(f.id)}">
+    ${fileIcon(f)}
+    <div class="fc-info"><strong title="${esc(f.name)}">${esc(f.name)}</strong><span>${fmtSize(f.size)} · ${accessChip(a)}</span></div>
+    <div class="fc-act">${accessButton(f, a)}</div>
+  </div>`;
+}
+function uploadingCardHtml(u) {
+  return `<div class="file-card uploading"><span class="file-ico">${ICON.spinner(18)}</span><div class="fc-info"><strong>${esc(u.name)}</strong><span>${fmtSize(u.size)} · Uploading…</span></div></div>`;
+}
+
+/* ---------- Chat view ---------- */
+function chatSetupHtml() {
+  return `<div class="empty chat-empty">${ICON.chat(28)}<div><strong style="color:var(--text)">Chat isn't switched on yet</strong></div><div>${isAdmin() ? "Run chat.sql in the Supabase SQL editor, then reload Torque." : "The team admin is still setting chat up. Check back soon."}</div></div>`;
+}
+function reactionsHtml(mid, list) {
+  if (!list.length) return "";
+  const by = new Map();
+  for (const r of list) { if (!by.has(r.emoji)) by.set(r.emoji, []); by.get(r.emoji).push(r.user_id); }
+  const chips = REACTIONS.filter((e) => by.has(e)).map((e) => {
+    const ids = by.get(e);
+    const mine = ids.includes(S.profile.id);
+    const names = ids.map((id) => (id === S.profile.id ? "You" : firstName(nameOf(id))));
+    return `<button class="rx ${mine ? "mine" : ""}" data-rx="${esc(e)}" data-rx-mid="${esc(mid)}" aria-pressed="${mine}" title="${esc(listNames(names))} reacted with ${e}" data-who="${esc(listNames(names))}"><span class="rx-e">${e}</span><span class="rx-n">${ids.length}</span></button>`;
+  }).join("");
+  return `<div class="rx-row">${chips}<button class="rx rx-add" data-react-open="${esc(mid)}" aria-label="Add reaction" title="Add reaction">${ICON.smile(14)}</button></div>`;
+}
+function messageHtml(m, grouped, files, reactions) {
+  const p = profileById(m.sender_id);
+  const name = nameOf(m.sender_id);
+  const time = clockTime(m.created_at);
+  const full = new Date(m.created_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const ups = (!m.pending && S.uploading.get(m.id)) || [];
+  const pendFiles = m.pending ? (m.files || []).map((f) => uploadingCardHtml(f)) : [];
+  const fileHtml = [...files.map(fileCardHtml), ...ups.map(uploadingCardHtml), ...pendFiles].join("");
+  const body = m.body ? `<div class="msg-body">${linkify(m.body)}</div>` : !fileHtml ? `<div class="msg-body msg-removed">File removed</div>` : "";
+  const canDel = !m.pending && (isAdmin() || m.sender_id === S.profile.id);
+  return `<div class="msg${grouped ? " grouped" : ""}${m.pending ? " pending" : ""}${m.failed ? " failed" : ""}${m.sender_id === S.profile.id ? " mine" : ""}" data-mid="${esc(m.id)}">
+    <div class="msg-gutter">${grouped ? `<time class="msg-hovertime" title="${esc(full)}">${time}</time>` : avatar(name, "", p && p.avatar_url, m.sender_id)}</div>
+    <div class="msg-main">
+      ${grouped ? "" : `<div class="msg-head"><strong>${esc(name)}</strong><time title="${esc(full)}" datetime="${esc(m.created_at)}">${time}</time></div>`}
+      ${body}
+      ${fileHtml ? `<div class="msg-files">${fileHtml}</div>` : ""}
+      ${m.pending ? "" : reactionsHtml(m.id, reactions)}
+      ${m.failed ? `<div class="msg-failed">${ICON.alert(13)} Not sent. <button class="link-btn" data-retry="${esc(m.id)}">Retry</button> · <button class="link-btn" data-discard="${esc(m.id)}">Discard</button></div>` : m.pending ? `<div class="msg-sending">Sending…</div>` : ""}
+    </div>
+    ${m.pending ? "" : `<div class="msg-actions"><button class="icon-btn" data-react-open="${esc(m.id)}" aria-label="Add reaction" title="React">${ICON.smile(16)}</button>${canDel ? `<button class="icon-btn" data-mdel="${esc(m.id)}" aria-label="Delete message" title="Delete">${ICON.trash(15)}</button>` : ""}</div>`}
+  </div>`;
+}
+function chatLogInner() {
+  if (S.chatReady === false) return chatSetupHtml();
+  if (S.chatReady === null) return `<div class="empty chat-empty">${ICON.spinner(20)}<div>Loading chat…</div></div>`;
+  const items = [...S.messages, ...S.outbox.map((o) => ({ ...o, id: o.tempId, sender_id: S.profile.id, pending: !o.failed, failed: !!o.failed }))];
+  if (!items.length) return `<div class="empty chat-empty">${ICON.chat(28)}<div><strong style="color:var(--text)">No messages yet</strong></div><div>Say hi to the team. Files you attach go into the vault.</div></div>`;
+  const filesBy = new Map(), rxBy = new Map();
+  for (const f of S.files) if (f.message_id) { if (!filesBy.has(f.message_id)) filesBy.set(f.message_id, []); filesBy.get(f.message_id).push(f); }
+  for (const r of S.reactions) { if (!rxBy.has(r.message_id)) rxBy.set(r.message_id, []); rxBy.get(r.message_id).push(r); }
+  let html = "", prev = null, prevDay = "";
+  for (const m of items) {
+    const day = dayLabel(m.created_at);
+    if (day !== prevDay) { html += `<div class="chat-day"><span>${esc(day)}</span></div>`; prevDay = day; prev = null; }
+    const grouped = !!prev && prev.sender_id === m.sender_id && ts(m.created_at) - ts(prev.created_at) < 5 * 60e3;
+    const files = (filesBy.get(m.id) || []).sort((a, b) => ts(a.created_at) - ts(b.created_at));
+    html += messageHtml(m, grouped, files, rxBy.get(m.id) || []);
+    prev = m;
+  }
+  return html;
+}
+function onlineCountText() {
+  const n = S.profiles.filter((p) => p.status === "approved" && S.online.has(p.id)).length;
+  return `${n} online`;
+}
+function chatPeopleRegion() {
+  const people = S.profiles.filter((p) => p.status === "approved").sort((a, b) => (S.online.has(b.id) - S.online.has(a.id)) || displayName(a).localeCompare(displayName(b)));
+  return people.map((p) => `<div class="cp-row">${avatarOf(p, "avatar-sm")}<div class="cp-info"><strong>${esc(displayName(p))}${p.id === S.profile.id ? ` <span class="you-tag">you</span>` : ""}</strong><span>${S.online.has(p.id) ? `<em class="on-text">Online</em>` : p.last_seen_at ? "Seen " + timeAgo(p.last_seen_at) : "Offline"}</span></div></div>`).join("");
+}
+Object.assign(REGIONS, { chatpeople: chatPeopleRegion });
+function chatHtml() {
+  const canDict = !!SpeechRec;
+  return `
+    <div class="chat-layout">
+      <section class="card chat-card" data-chat-card data-stagger>
+        <div class="chat-log" data-chat-log role="log" aria-label="Team chat messages" aria-live="polite">${chatLogInner()}</div>
+        <button class="jump-new" data-jump hidden>${ICON.arrowDown(14)} New messages</button>
+        <div class="chat-composer" data-composer>
+          <div class="chat-typing" data-typing aria-live="polite"></div>
+          <div class="dict-pill" data-dict-pill hidden><span class="rec-dot"></span><span>Listening…</span><small>Ctrl+Space or tap the mic to stop</small></div>
+          <div class="att-tray" data-att-tray></div>
+          <div class="composer-box">
+            <label class="icon-btn att-btn" title="Attach files (up to 10 MB each)" aria-label="Attach files"><input type="file" multiple hidden data-attach-input>${ICON.clip(18)}</label>
+            <div class="cmp-field"><div class="cmp-ghost" data-ghost aria-hidden="true"></div><textarea class="cmp-input" data-chat-input rows="1" maxlength="4000" placeholder="Message the team" aria-label="Message"></textarea></div>
+            ${canDict ? `<button class="icon-btn mic-btn" data-mic type="button" title="Dictate (Ctrl+Space)" aria-label="Dictate" aria-pressed="false">${ICON.mic(18)}</button>` : ""}
+            <button class="btn btn-primary send-btn" data-send type="button" aria-label="Send" disabled>${ICON.send(16)}</button>
+          </div>
+          <div class="cmp-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line${canDict ? ` · <kbd>Ctrl</kbd>+<kbd>Space</kbd> to dictate` : ""} · drop files to attach</div>
+        </div>
+        <div class="drop-veil" data-drop-veil hidden><div>${ICON.upload(26)}<strong>Drop files to attach</strong><span>Up to 10 MB each · saved in the vault</span></div></div>
+      </section>
+      <aside class="card chat-side" data-stagger>
+        <div class="card-head">${ICON.team(16)}<h2>Team</h2><span class="sub" data-online-count>${onlineCountText()}</span></div>
+        <div class="card-body" data-region="chatpeople">${chatPeopleRegion()}</div>
+      </aside>
+    </div>`;
+}
+const nearBottom = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+function renderChatLog(forceBottom = false) {
+  const log = $("[data-chat-log]");
+  if (!log) return;
+  const stick = forceBottom || nearBottom(log);
+  const prevTop = log.scrollTop;
+  const lastBefore = log.dataset.lastId || "";
+  log.innerHTML = chatLogInner();
+  const last = S.messages[S.messages.length - 1];
+  log.dataset.lastId = last ? last.id : "";
+  if (stick) log.scrollTop = log.scrollHeight;
+  else {
+    log.scrollTop = prevTop;
+    const jump = $("[data-jump]");
+    if (jump && last && last.id !== lastBefore && last.sender_id !== S.profile.id) jump.hidden = false;
+  }
+  markChatSeen();
+}
+function leaveChatView() { stopDict(); stopTyping(); closeReactPicker(); const i = $("[data-chat-input]"); if (i) S.drafts = i.value; }
+
+function bindChat(content) {
+  const log = $("[data-chat-log]", content);
+  const input = $("[data-chat-input]", content);
+  const ghost = $("[data-ghost]", content);
+  const sendBtn = $("[data-send]", content);
+  const card = $("[data-chat-card]", content);
+  log.dataset.lastId = S.messages.length ? S.messages[S.messages.length - 1].id : "";
+  requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+  markChatSeen();
+  if (S.drafts) { input.value = S.drafts; S.drafts = ""; }
+  renderTray(); renderTyping(); autosize();
+  if (window.matchMedia("(pointer: fine)").matches) setTimeout(() => input.focus({ preventScroll: true }), 80);
+
+  input.addEventListener("input", () => { autosize(); if (input.value.trim()) pingTyping(); else stopTyping(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendChat(); }
+  });
+  sendBtn.addEventListener("click", () => { sendChat(); input.focus(); });
+  const mic = $("[data-mic]", content);
+  if (mic) mic.addEventListener("click", () => (D.on ? stopDict() : startDict()));
+  $("[data-attach-input]", content).addEventListener("change", (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; addPendingFiles(fs); });
+  $("[data-att-tray]", content).addEventListener("click", (e) => {
+    const b = e.target.closest("[data-att-rm]"); if (!b) return;
+    S.pendingFiles.splice(Number(b.dataset.attRm), 1); renderTray(); autosize();
+  });
+  log.addEventListener("scroll", () => { if (nearBottom(log)) { const j = $("[data-jump]"); if (j) j.hidden = true; } });
+  $("[data-jump]", content).addEventListener("click", (e) => { e.currentTarget.hidden = true; log.scrollTo({ top: log.scrollHeight, behavior: reduced() ? "auto" : "smooth" }); });
+
+  // Drag and drop anywhere on the chat card.
+  let depth = 0;
+  const veil = $("[data-drop-veil]", content);
+  const hasFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  card.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; veil.hidden = false; });
+  card.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  card.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (!depth) veil.hidden = true; });
+  card.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; veil.hidden = true;
+    addPendingFiles([...(e.dataTransfer.files || [])]);
+  });
+
+  // Long-press a message on touch screens to react.
+  let lp = null;
+  log.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") return;
+    const msg = e.target.closest(".msg[data-mid]");
+    if (!msg || msg.classList.contains("pending") || msg.classList.contains("failed") || e.target.closest("button, a, .file-card")) return;
+    lp = { x: e.clientX, y: e.clientY, fired: false, t: setTimeout(() => { lp.fired = true; msg.classList.add("pressed"); if (navigator.vibrate) navigator.vibrate(8); openReactPicker(msg.dataset.mid, msg); }, 450) };
+  });
+  log.addEventListener("pointermove", (e) => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.t); lp = null; } });
+  const endLp = () => { if (lp) { clearTimeout(lp.t); setTimeout(() => $$(".msg.pressed").forEach((m) => m.classList.remove("pressed")), 150); lp = null; } };
+  log.addEventListener("pointerup", endLp);
+  log.addEventListener("pointercancel", endLp);
+  log.addEventListener("contextmenu", (e) => { if (e.target.closest(".msg") && (lp || matchMedia("(pointer: coarse)").matches)) e.preventDefault(); });
+
+  function autosize() {
+    input.style.height = "auto";
+    input.style.height = Math.min(Math.max(input.scrollHeight, ghost.scrollHeight), 160) + "px";
+    sendBtn.disabled = !input.value.trim() && !S.pendingFiles.length;
+  }
+  chatUi.autosize = autosize;
+  chatUi.setGhost = (interim) => {
+    ghost.textContent = "";
+    ghost.parentNode.classList.toggle("has-ghost", !!interim);
+    if (interim) { ghost.appendChild(document.createTextNode(input.value)); const em = document.createElement("em"); em.textContent = interim; ghost.appendChild(em); }
+    autosize();
+  };
+}
+const chatUi = { autosize() {}, setGhost() {} };
+
+function renderTray() {
+  const tray = $("[data-att-tray]");
+  if (!tray) return;
+  tray.innerHTML = S.pendingFiles.map((f, i) => `<span class="att-chip">${fileIcon(f)}<span class="att-name" title="${esc(f.name)}">${esc(f.name)}</span><span class="att-size">${fmtSize(f.size)}</span><button class="icon-btn" data-att-rm="${i}" aria-label="Remove ${esc(f.name)}">${ICON.x(13)}</button></span>`).join("");
+  chatUi.autosize();
+}
+function vaultUsed() { return S.files.reduce((a, f) => a + (Number(f.size) || 0), 0); }
+function addPendingFiles(list) {
+  if (S.chatReady === false) return toast("The file vault isn't set up yet.", "err");
+  let added = 0;
+  for (const f of list) {
+    if (!f || !f.name) continue;
+    if (f.size > VAULT_MAX_BYTES) { toast(`“${f.name}” is over 10 MB, so it wasn't attached.`, "err"); continue; }
+    if (!f.size) { toast(`“${f.name}” is empty.`, "err"); continue; }
+    if (S.pendingFiles.length >= VAULT_FILES_PER_MESSAGE) { toast(`Up to ${VAULT_FILES_PER_MESSAGE} files per message.`, "err"); break; }
+    const queued = S.pendingFiles.reduce((a, x) => a + x.size, 0);
+    if (vaultUsed() + queued + f.size > VAULT_TOTAL_BYTES * 0.95) { toast("The team vault is nearly full. Ask the admin to clear out old files.", "err"); break; }
+    S.pendingFiles.push(f); added++;
+  }
+  if (added) { renderTray(); const i = $("[data-chat-input]"); if (i) i.focus(); }
+}
+
+/* ---------- Sending ---------- */
+let tmpN = 0;
+async function sendChat() {
+  const input = $("[data-chat-input]");
+  if (!input) return;
+  if (D.on) stopDict();
+  if (S.chatReady === false) return toast("Chat isn't set up yet.", "err");
+  const body = input.value.replace(/^\s*\n/, "").replace(/\s+$/, "");
+  const files = S.pendingFiles.slice();
+  if (!body.trim() && !files.length) return;
+  if (body.length > 4000) return toast("That message is too long (4000 characters max).", "err");
+  input.value = ""; S.pendingFiles = []; renderTray(); chatUi.setGhost(""); stopTyping();
+  const o = { tempId: `tmp-${Date.now()}-${tmpN++}`, body: body.trim() ? body : "", created_at: new Date().toISOString(), files: files.map((f) => ({ name: f.name, size: f.size })), raw: files };
+  S.outbox.push(o);
+  renderChatLog(true);
+  await deliver(o);
+}
+async function deliver(o) {
+  o.failed = false;
+  try {
+    const row = await S.backend.sendMessage(o.body);
+    o.serverId = row.id;
+    if (!S.messages.some((m) => m.id === row.id)) S.messages.push(row);
+    S.messages.sort((a, b) => ts(a.created_at) - ts(b.created_at));
+    S.outbox = S.outbox.filter((x) => x !== o);
+    if (o.raw.length) S.uploading.set(row.id, o.raw.map((f, i) => ({ key: i, name: f.name, size: f.size })));
+    renderChatLog(true);
+    for (let i = 0; i < o.raw.length; i++) {
+      const f = o.raw[i];
+      try {
+        const fr = await S.backend.uploadVaultFile(f, { messageId: row.id });
+        if (fr && !S.files.some((x) => x.id === fr.id)) S.files.unshift(fr);
+      } catch (err) {
+        toast(`Couldn't upload “${f.name}”: ${err.message}`, "err");
+      }
+      const left = (S.uploading.get(row.id) || []).filter((u) => u.key !== i);
+      if (left.length) S.uploading.set(row.id, left); else S.uploading.delete(row.id);
+      renderChatLog();
+    }
+    if (o.raw.length) refreshChromeCounts();
+  } catch (err) {
+    o.failed = true;
+    toast(err.message || "Message not sent", "err");
+    renderChatLog();
+  }
+}
+
+/* ---------- Reactions ---------- */
+let pickerEl = null;
+function closeReactPicker() {
+  if (!pickerEl) return;
+  document.removeEventListener("pointerdown", outsidePicker, true);
+  window.removeEventListener("resize", closeReactPicker);
+  const el = pickerEl; pickerEl = null;
+  $$(".msg.picking").forEach((m) => m.classList.remove("picking"));
+  el.remove();
+}
+function outsidePicker(e) { if (pickerEl && !pickerEl.contains(e.target) && !e.target.closest("[data-react-open]")) closeReactPicker(); }
+function openReactPicker(mid, anchor) {
+  if (pickerEl && pickerEl.dataset.mid === mid) return closeReactPicker();
+  closeReactPicker();
+  const mine = new Set(S.reactions.filter((r) => r.message_id === mid && r.user_id === S.profile.id).map((r) => r.emoji));
+  const el = document.createElement("div");
+  el.className = "rx-picker"; el.dataset.mid = mid; el.setAttribute("role", "menu"); el.setAttribute("aria-label", "Add a reaction");
+  el.innerHTML = REACTIONS.map((e) => `<button role="menuitemcheckbox" aria-checked="${mine.has(e)}" class="${mine.has(e) ? "on" : ""}" data-pick="${e}" aria-label="React with ${e}">${e}</button>`).join("");
+  document.body.appendChild(el);
+  pickerEl = el;
+  const msgEl = anchor.closest(".msg"); if (msgEl) msgEl.classList.add("picking");
+  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  let left = Math.min(window.innerWidth - w - 8, Math.max(8, (anchor.matches(".msg") ? r.left + 56 : r.right - w)));
+  let top = r.top - h - 6;
+  if (top < 70) top = r.bottom + 6;
+  el.style.left = left + "px"; el.style.top = top + "px";
+  if (!reduced()) el.animate([{ opacity: 0, transform: "translateY(4px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 160, easing: EASE });
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]"); if (!b) return;
+    closeReactPicker();
+    toggleReaction(mid, b.dataset.pick);
+  });
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape") closeReactPicker(); });
+  setTimeout(() => { document.addEventListener("pointerdown", outsidePicker, true); window.addEventListener("resize", closeReactPicker); }, 0);
+  const first = $("button", el); if (first && !matchMedia("(pointer: coarse)").matches) first.focus({ preventScroll: true });
+}
+async function toggleReaction(mid, emoji) {
+  const myId = S.profile.id;
+  const i = S.reactions.findIndex((r) => r.message_id === mid && r.user_id === myId && r.emoji === emoji);
+  const before = S.reactions.slice();
+  if (i >= 0) S.reactions.splice(i, 1);
+  else S.reactions.push({ id: "tmp-" + Date.now(), message_id: mid, user_id: myId, emoji, created_at: new Date().toISOString() });
+  renderChatLog();
+  const chip = $(`.msg[data-mid="${CSS.escape(mid)}"] .rx[data-rx="${CSS.escape(emoji)}"]`);
+  if (chip && i < 0 && !reduced()) chip.animate([{ transform: "scale(.7)" }, { transform: "scale(1.15)" }, { transform: "none" }], { duration: 320, easing: EASE });
+  try { await S.backend.toggleReaction(mid, emoji); }
+  catch (err) { S.reactions = before; renderChatLog(); toast(err.message || "Couldn't react", "err"); }
+}
+
+/* ---------- Dictation (Web Speech API, same approach as Frost) ---------- */
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+const D = { rec: null, on: false, base: "", lastInt: "", wantStop: false };
+function dictInput() { return $("[data-chat-input]"); }
+function setDictBase() { const i = dictInput(); D.base = i ? i.value : ""; if (D.base && !/\s$/.test(D.base)) D.base += " "; }
+function dictUi(on) {
+  const mic = $("[data-mic]"), pill = $("[data-dict-pill]");
+  if (mic) { mic.classList.toggle("on", on); mic.setAttribute("aria-pressed", String(on)); }
+  if (pill) pill.hidden = !on;
+}
+function startDict() {
+  if (!SpeechRec || D.on || S.view !== "chat") return;
+  const input = dictInput(); if (!input) return;
+  D.on = true; D.wantStop = false; D.lastInt = ""; setDictBase();
+  try { D.rec = new SpeechRec(); } catch (_) { D.on = false; toast("Dictation isn't available in this browser.", "err"); return; }
+  D.rec.continuous = true; D.rec.interimResults = true; D.rec.lang = navigator.language || "en-US";
+  D.rec.onresult = (e) => {
+    const inp = dictInput(); if (!inp) return;
+    let fin = "", int = "";
+    for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else int += r[0].transcript; }
+    inp.value = D.base + fin.replace(/^\s+/, "");
+    int = int.replace(/^\s+/, "");
+    if (int && inp.value && !/\s$/.test(inp.value)) int = " " + int;
+    D.lastInt = int;
+    chatUi.setGhost(int);
+    inp.scrollTop = inp.scrollHeight;
+    if (fin || int) pingTyping();
+  };
+  D.rec.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") { D.wantStop = true; toast("Microphone access is blocked, so dictation can't listen.", "err"); }
+    else if (e.error === "network") { D.wantStop = true; toast("Dictation needs an internet connection.", "err"); }
+    else if (e.error === "audio-capture") { D.wantStop = true; toast("No microphone found for dictation.", "err"); }
+  };
+  // Chrome ends a session after a pause; restart until the user stops it.
+  D.rec.onend = () => { if (D.on && !D.wantStop) { setDictBase(); D.lastInt = ""; try { D.rec.start(); return; } catch (_) {} } finishDict(); };
+  try { D.rec.start(); } catch (_) { D.on = false; D.rec = null; return; }
+  dictUi(true);
+  input.focus();
+}
+function stopDict() {
+  if (!D.on) return;
+  D.wantStop = true;
+  try { D.rec.stop(); } catch (_) { finishDict(); }
+  setTimeout(() => { if (D.on) finishDict(); }, 1500);
+}
+function finishDict() {
+  if (!D.on && !D.rec) return;
+  D.on = false;
+  if (D.rec) { D.rec.onend = D.rec.onresult = D.rec.onerror = null; try { D.rec.abort(); } catch (_) {} }
+  D.rec = null;
+  const inp = dictInput();
+  if (D.lastInt && inp) inp.value += D.lastInt;
+  D.lastInt = "";
+  chatUi.setGhost("");
+  dictUi(false);
+  if (inp) inp.focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (S.view !== "chat" || !$("[data-chat-input]")) return;
+  if (e.code === "Space" && e.ctrlKey) { e.preventDefault(); if (!e.repeat) (D.on ? stopDict() : startDict()); return; }
+  if (e.key === "Escape" && D.on) { stopDict(); }
+});
+window.addEventListener("blur", () => { if (S.view === "chat") stopTyping(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) markChatSeen(); });
+
+/* ---------- Vault view ---------- */
+function vreqsRegion() {
+  const pend = S.vreqs.filter((r) => r.status === "pending").sort((a, b) => ts(a.created_at) - ts(b.created_at));
+  if (!pend.length) return `<div class="empty">${ICON.check(26)}No pending requests</div>`;
+  return pend.map((r) => {
+    const f = S.files.find((x) => x.id === r.file_id);
+    const p = profileById(r.requester_id);
+    return `<div class="vreq" data-rid="${esc(r.id)}">
+      ${avatar(nameOf(r.requester_id), "", p && p.avatar_url, r.requester_id)}
+      <div class="vreq-info"><strong>${esc(nameOf(r.requester_id))}</strong><span>wants ${f ? `<b>${esc(f.name)}</b> · ${fmtSize(f.size)} from ${esc(firstName(nameOf(f.uploader_id)))}` : "a deleted file"} · ${timeAgo(r.created_at)}</span></div>
+      <div class="vreq-act">
+        <button class="btn btn-sm btn-primary" data-vdecide="once" data-rid="${esc(r.id)}">Approve one-time</button>
+        <button class="btn btn-sm" data-vdecide="permanent" data-rid="${esc(r.id)}">Approve permanent</button>
+        <button class="btn btn-sm btn-ghost btn-danger" data-vdecide="deny" data-rid="${esc(r.id)}">Deny</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+function vfilesRegion() {
+  if (S.chatReady === false) return `<div class="empty">${ICON.vault(26)}<div><strong style="color:var(--text)">The vault isn't switched on yet</strong></div><div>${isAdmin() ? "Run chat.sql in the Supabase SQL editor, then reload Torque." : "The team admin is still setting it up."}</div></div>`;
+  if (!S.files.length) return `<div class="empty">${ICON.vault(26)}<div><strong style="color:var(--text)">No files yet</strong></div><div>Attach a file in Chat or upload one here.</div></div>`;
+  return `<div class="table-wrap"><table class="tbl tbl-stack vtbl"><thead><tr><th>File</th><th class="hide-m">Size</th><th>Uploaded by</th><th class="hide-m">Date</th><th>Status</th><th></th></tr></thead><tbody>
+    ${S.files.map((f) => {
+      const a = fileAccess(f);
+      const up = profileById(f.uploader_id);
+      return `<tr data-fid="${esc(f.id)}">
+        <td class="title-cell"><span class="vfile">${fileIcon(f)}<span class="vname" title="${esc(f.name)}">${esc(f.name)}</span></span></td>
+        <td class="hide-m nowrap">${fmtSize(f.size)}</td>
+        <td><span class="vby">${avatar(nameOf(f.uploader_id), "avatar-sm", up && up.avatar_url, f.uploader_id)}${esc(firstName(nameOf(f.uploader_id)))}</span></td>
+        <td class="hide-m nowrap">${new Date(f.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td>
+        <td>${accessChip(a)}</td>
+        <td><div class="row-actions vrow-act">${accessButton(f, a)}${isAdmin() ? `<button class="icon-btn" data-vdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" title="Delete file" style="color:var(--danger)">${ICON.trash(15)}</button>` : ""}</div></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+function grantActive(g) { return g.kind === "permanent" || !g.used_at || Date.now() - ts(g.used_at) < ONCE_WINDOW_MS; }
+function vgrantsRegion() {
+  const list = S.vgrants.filter(grantActive).sort((a, b) => ts(b.created_at) - ts(a.created_at));
+  if (!list.length) return `<div class="empty" style="padding:14px">No one has been given access yet</div>`;
+  return list.map((g) => {
+    const f = S.files.find((x) => x.id === g.file_id);
+    const p = profileById(g.user_id);
+    const kind = g.kind === "permanent" ? `<span class="chip acc-chip acc-open">Permanent</span>` : g.used_at ? `<span class="chip acc-chip acc-none">One-time · used ${timeAgo(g.used_at)}</span>` : `<span class="chip acc-chip acc-once">One-time · unused</span>`;
+    return `<div class="vgrant" data-gid="${esc(g.id)}">${avatar(nameOf(g.user_id), "avatar-sm", p && p.avatar_url, g.user_id)}<div class="vreq-info"><strong>${esc(nameOf(g.user_id))}</strong><span>${f ? esc(f.name) : "Deleted file"}</span></div>${kind}<button class="btn btn-sm btn-ghost btn-danger" data-vrevoke="${esc(g.id)}">Revoke</button></div>`;
+  }).join("");
+}
+function vmineRegion() {
+  const mine = S.vreqs.filter((r) => r.requester_id === S.profile.id).sort((a, b) => ts(b.created_at) - ts(a.created_at)).slice(0, 12);
+  if (!mine.length) return `<div class="empty" style="padding:14px">You haven't asked for any files yet</div>`;
+  return mine.map((r) => {
+    const f = S.files.find((x) => x.id === r.file_id);
+    const st = r.status === "pending" ? `<span class="chip acc-chip acc-pending">Pending</span>` : r.status === "approved" ? `<span class="chip acc-chip acc-open">Approved</span>` : `<span class="chip acc-chip acc-none">Denied</span>`;
+    return `<div class="vgrant"><span class="file-ico-sm">${ICON.file(16)}</span><div class="vreq-info"><strong>${f ? esc(f.name) : "Deleted file"}</strong><span>Asked ${timeAgo(r.created_at)}</span></div>${st}</div>`;
+  }).join("");
+}
+function vusageText() { return `${fmtSize(vaultUsed())} of 1 GB used · ${S.files.length} file${S.files.length === 1 ? "" : "s"}`; }
+Object.assign(REGIONS, { vreqs: vreqsRegion, vfiles: vfilesRegion, vgrants: vgrantsRegion, vmine: vmineRegion, vusage: vusageText, vpendchip: () => { const n = S.vreqs.filter((r) => r.status === "pending").length; return n ? `<span class="chip status-chip status-pending">${n} pending</span>` : ""; } });
+function vaultHtml() {
+  const pend = S.vreqs.filter((r) => r.status === "pending").length;
+  return `
+    <div class="vault-grid">
+      ${isAdmin() ? `<section class="card" data-stagger><div class="card-head">${ICON.bell(16)}<h2>Access requests</h2><span data-region="vpendchip">${pend ? `<span class="chip status-chip status-pending">${pend} pending</span>` : ""}</span></div><div class="card-body" data-region="vreqs">${vreqsRegion()}</div></section>` : ""}
+      <section class="card" data-stagger>
+        <div class="card-head">${ICON.vault(16)}<h2>Files</h2><span class="sub" data-region="vusage">${vusageText()}</span>
+          <div class="right"><label class="btn btn-sm btn-primary vup-btn">${ICON.upload(14)} Upload<input type="file" multiple hidden data-vault-upload></label></div></div>
+        <div class="card-body" data-region="vfiles">${vfilesRegion()}</div>
+      </section>
+      ${isAdmin()
+        ? `<section class="card" data-stagger><div class="card-head">${ICON.lock(16)}<h2>Who has access</h2><span class="sub">One-time access lasts for a single download</span></div><div class="card-body" data-region="vgrants">${vgrantsRegion()}</div></section>`
+        : `<section class="card" data-stagger><div class="card-head">${ICON.lock(16)}<h2>My requests</h2><span class="sub">The admin approves access to files you didn't upload</span></div><div class="card-body" data-region="vmine">${vmineRegion()}</div></section>`}
+    </div>`;
+}
+async function vaultUploadFiles(files) {
+  if (S.chatReady === false) return toast("The file vault isn't set up yet.", "err");
+  for (const f of files) {
+    if (f.size > VAULT_MAX_BYTES) { toast(`“${f.name}” is over 10 MB.`, "err"); continue; }
+    if (vaultUsed() + f.size > VAULT_TOTAL_BYTES * 0.95) { toast("The team vault is nearly full.", "err"); break; }
+    try {
+      toast(`Uploading “${f.name}”…`);
+      const row = await S.backend.uploadVaultFile(f, {});
+      if (row && !S.files.some((x) => x.id === row.id)) S.files.unshift(row);
+      toast(`Uploaded “${f.name}”`);
+      afterDataChange();
+    } catch (err) { toast(err.message, "err"); }
+  }
+}
+function triggerDownload(url, name) {
+  const a = document.createElement("a");
+  a.href = url; a.download = name || "file"; a.rel = "noopener"; a.style.display = "none";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+async function openVaultFileFlow(id, btn) {
+  const f = S.files.find((x) => x.id === id);
+  if (!f) return;
+  const wasOnce = fileAccess(f).state === "once";
+  setBusy(btn, true);
+  try {
+    const r = await S.backend.openVaultFile(id);
+    triggerDownload(r.url, r.name);
+    if (r.revoke) setTimeout(() => URL.revokeObjectURL(r.url), 60000);
+    if (wasOnce) {
+      const g = S.vgrants.filter((x) => x.file_id === id && x.user_id === S.profile.id && x.kind === "once" && !x.used_at).sort((a, b) => ts(a.created_at) - ts(b.created_at))[0];
+      if (g) g.used_at = new Date().toISOString();
+      toast("Downloading. Your one-time access is now used.");
+    } else toast(`Downloading “${f.name}”`);
+    afterChatVaultChange();
+  } catch (err) {
+    toast(err.message || "Couldn't open that file", "err");
+    scheduleChatRefetch(0);
+  } finally { setBusy(btn, false); }
+}
+function afterChatVaultChange() { refreshChromeCounts(); refreshRegions(); if (S.view === "chat") renderChatLog(); }
+function onChatVaultClick(e) {
+  const t = e.target;
+  const rx = t.closest("[data-rx]");
+  if (rx) { toggleReaction(rx.dataset.rxMid, rx.dataset.rx); return true; }
+  const ro = t.closest("[data-react-open]");
+  if (ro) { openReactPicker(ro.dataset.reactOpen, ro); return true; }
+  const retry = t.closest("[data-retry]");
+  if (retry) { const o = S.outbox.find((x) => x.tempId === retry.dataset.retry); if (o) { o.failed = false; renderChatLog(); deliver(o); } return true; }
+  const discard = t.closest("[data-discard]");
+  if (discard) { S.outbox = S.outbox.filter((x) => x.tempId !== discard.dataset.discard); renderChatLog(); return true; }
+  const md = t.closest("[data-mdel]");
+  if (md) {
+    (async () => {
+      if (!(await confirmDialog("Delete message?", "It will be removed for everyone. Attached files stay in the vault.", "Delete", true))) return;
+      try { await S.backend.deleteMessage(md.dataset.mdel); S.messages = S.messages.filter((m) => m.id !== md.dataset.mdel); S.files.forEach((f) => { if (f.message_id === md.dataset.mdel) f.message_id = null; }); renderChatLog(); toast("Message deleted"); }
+      catch (err) { toast(err.message, "err"); }
+    })();
+    return true;
+  }
+  const vo = t.closest("[data-vopen]");
+  if (vo) { openVaultFileFlow(vo.dataset.vopen, vo); return true; }
+  const vr = t.closest("[data-vreq]");
+  if (vr) {
+    (async () => {
+      setBusy(vr, true);
+      try {
+        const row = await S.backend.requestVaultAccess(vr.dataset.vreq);
+        if (row && !S.vreqs.some((x) => x.id === row.id)) S.vreqs.unshift(row);
+        toast("Request sent to the admin");
+        afterChatVaultChange();
+      } catch (err) { setBusy(vr, false); toast(err.message, "err"); scheduleChatRefetch(0); }
+    })();
+    return true;
+  }
+  const vc = t.closest("[data-vcancel]");
+  if (vc) {
+    (async () => {
+      try { await S.backend.cancelVaultRequest(vc.dataset.vcancel); S.vreqs = S.vreqs.filter((x) => x.id !== vc.dataset.vcancel); toast("Request cancelled"); afterChatVaultChange(); }
+      catch (err) { toast(err.message, "err"); }
+    })();
+    return true;
+  }
+  const vd = t.closest("[data-vdecide]");
+  if (vd) {
+    (async () => {
+      const r = S.vreqs.find((x) => x.id === vd.dataset.rid);
+      const decision = vd.dataset.vdecide;
+      const row = vd.closest(".vreq");
+      $$("button", row).forEach((b) => (b.disabled = true));
+      try {
+        await S.backend.decideVaultRequest(vd.dataset.rid, decision);
+        if (r) r.status = decision === "deny" ? "denied" : "approved";
+        const who = r ? firstName(nameOf(r.requester_id)) : "them";
+        toast(decision === "deny" ? `Denied ${who}'s request` : decision === "once" ? `${who} can download it once` : `${who} can open it any time`);
+        await loadChat();
+        animateOut(row, afterChatVaultChange);
+      } catch (err) { $$("button", row).forEach((b) => (b.disabled = false)); toast(err.message, "err"); }
+    })();
+    return true;
+  }
+  const rv = t.closest("[data-vrevoke]");
+  if (rv) {
+    (async () => {
+      const g = S.vgrants.find((x) => x.id === rv.dataset.vrevoke);
+      if (!(await confirmDialog("Revoke access?", `${g ? firstName(nameOf(g.user_id)) : "They"} won't be able to download this file until you approve a new request.`, "Revoke", true))) return;
+      try { await S.backend.revokeVaultGrant(rv.dataset.vrevoke); S.vgrants = S.vgrants.filter((x) => x.id !== rv.dataset.vrevoke); toast("Access revoked"); afterChatVaultChange(); }
+      catch (err) { toast(err.message, "err"); }
+    })();
+    return true;
+  }
+  const del = t.closest("[data-vdel]");
+  if (del) {
+    (async () => {
+      const f = S.files.find((x) => x.id === del.dataset.vdel);
+      if (!f) return;
+      if (!(await confirmDialog("Delete file?", `“${f.name}” will be removed from the vault and from chat for everyone. This can't be undone.`, "Delete", true))) return;
+      try {
+        await S.backend.deleteVaultFile(f.id);
+        S.files = S.files.filter((x) => x.id !== f.id);
+        S.vreqs = S.vreqs.filter((x) => x.file_id !== f.id);
+        S.vgrants = S.vgrants.filter((x) => x.file_id !== f.id);
+        toast("File deleted");
+        animateOut(del.closest("tr"), afterChatVaultChange);
+      } catch (err) { toast(err.message, "err"); }
+    })();
+    return true;
+  }
+  return false;
+}
 
 window.addEventListener("resize", () => {
   $$(".tabs, [data-seg], [data-units]").forEach((el) => moveIndicator(el, el.matches("[data-seg], [data-units]") ? ".seg-ind" : ".tab-ind", false));
