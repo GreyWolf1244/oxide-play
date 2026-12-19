@@ -54,13 +54,12 @@ function buildCard(item) {
   return card;
 }
 
-export function playIntro({ el, firstName, items = [], onReveal, onLand, target }) {
+export function playIntro({ el, firstName, items = [], onReveal }) {
   return new Promise((resolve) => {
     const reduced = prefersReducedMotion();
     el.hidden = false;
     el.style.opacity = "1";
     el.innerHTML = `
-      <div class="intro-bg"></div>
       <div class="intro-stage">
         <div class="intro-glow"></div>
         <div class="intro-text">
@@ -75,7 +74,6 @@ export function playIntro({ el, firstName, items = [], onReveal, onLand, target 
     const name = el.querySelector(".intro-name");
     const glow = el.querySelector(".intro-glow");
     const skipHint = el.querySelector(".intro-skip");
-    const bg = el.querySelector(".intro-bg");
 
     const anims = [];
     const timers = [];
@@ -84,9 +82,7 @@ export function playIntro({ el, firstName, items = [], onReveal, onLand, target 
     const A = (node, kf, opts) => { const a = node.animate(kf, { fill: "both", ...opts }); anims.push(a); return a; };
     const at = (ms, fn) => timers.push(setTimeout(fn, ms));
 
-    let landed = false;
-    const reveal = (gliding = false) => { if (!revealed) { revealed = true; onReveal && onReveal(gliding); } };
-    const land = () => { if (!landed) { landed = true; onLand && onLand(); } };
+    const reveal = () => { if (!revealed) { revealed = true; onReveal && onReveal(); } };
     const cleanup = () => {
       if (finished) return;
       finished = true;
@@ -97,7 +93,6 @@ export function playIntro({ el, firstName, items = [], onReveal, onLand, target 
       el.hidden = true;
       el.innerHTML = "";
       el.style.opacity = "";
-      land();
       resolve();
     };
     function skip(e) {
@@ -181,34 +176,9 @@ export function playIntro({ el, firstName, items = [], onReveal, onLand, target 
       });
     });
 
-    // ---- Phase 3: the greeting glides into the welcome plate while the dashboard drifts in ----
+    // ---- Phase 3: text lifts away, dashboard comes in (3.75s – 4.5s) ----
     const EXIT = list.length ? 3800 : 2600;
     at(EXIT, () => {
-      const tgt = target && target();
-      const r = tgt && tgt.getBoundingClientRect();
-      if (r && r.width && r.top < window.innerHeight && r.bottom > 0) {
-        el.style.cursor = "default";
-        reveal(true);
-        const tr = text.getBoundingClientRect();
-        const fsT = parseFloat(getComputedStyle(tgt).fontSize) || 32;
-        const fsI = parseFloat(getComputedStyle(hello).fontSize) || 64;
-        const s = Math.max(0.2, Math.min(1.2, fsT / fsI));
-        // Land the text block's left edge / centre line on the heading.
-        const alignLeft = getComputedStyle(tgt).textAlign !== "center";
-        const dx = alignLeft ? r.left + (tr.width * s) / 2 - (tr.left + tr.width / 2) : r.left + r.width / 2 - (tr.left + tr.width / 2);
-        const dy = r.top + r.height / 2 - (tr.top + tr.height / 2);
-        A(bg, [{ opacity: 1 }, { opacity: 0 }], { duration: 820, easing: "ease-out" });
-        A(glow, [{ opacity: 1 }, { opacity: 0 }], { duration: 500 });
-        A(skipHint, [{ opacity: 0.8 }, { opacity: 0 }], { duration: 300 });
-        A(text, [
-          { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
-          { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(${s.toFixed(3)})`, opacity: 1, offset: 0.82 },
-          { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(${s.toFixed(3)})`, opacity: 0 },
-        ], { duration: 1150, easing: EASE_IN_OUT });
-        at(900, land);
-        at(1160, cleanup);
-        return;
-      }
       A(text, [
         { transform: "translate(-50%, -50%) scale(1)", opacity: 1, filter: "blur(0px)" },
         { transform: "translate(-50%, -50%) scale(1.08)", opacity: 0, filter: "blur(6px)" },
@@ -216,9 +186,8 @@ export function playIntro({ el, firstName, items = [], onReveal, onLand, target 
       A(skipHint, [{ opacity: 0.8 }, { opacity: 0 }], { duration: 300 });
       A(glow, [{ opacity: 1 }, { opacity: 0 }], { duration: 500 });
     });
-    at(EXIT + 260, () => reveal());
+    at(EXIT + 260, reveal);
     at(EXIT + 320, () => {
-      if (el.style.cursor === "default") return;
       const fade = A(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out" });
       fade.onfinish = cleanup;
     });

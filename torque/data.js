@@ -17,6 +17,9 @@ export function addDays(n, base = new Date()) {
   d.setDate(d.getDate() + n);
   return localDateStr(d);
 }
+// Sample profile photos for demo mode (simple illustrations; real photos come from Supabase storage).
+const SAMPLE_AV_ARCHER = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23bfdbfe'/%3E%3Cstop offset='1' stop-color='%2393c5fd'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g)'/%3E%3Cpath d='M12 64c2-13 10-19 20-19s18 6 20 19z' fill='%231e3a8a'/%3E%3Ccircle cx='32' cy='28' r='12' fill='%23f1c7a5'/%3E%3Cpath d='M20 27c0-9 6-14 12-14s12 5 12 13c-3-4-8-6-12-6s-9 2-12 7z' fill='%235b3a1e'/%3E%3C/svg%3E";
+const SAMPLE_AV_ELI = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23d9f99d'/%3E%3Cstop offset='1' stop-color='%2386efac'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g)'/%3E%3Cpath d='M12 64c2-13 10-19 20-19s18 6 20 19z' fill='%23166534'/%3E%3Ccircle cx='32' cy='28' r='12' fill='%23e8b48f'/%3E%3Cpath d='M20 27c0-9 6-14 12-14s12 5 12 13c-3-4-8-6-12-6s-9 2-12 7z' fill='%23d6a64a'/%3E%3C/svg%3E";
 // Avatar storage helpers shared by both backends.
 export const AVATAR_BUCKET = "avatars";
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
@@ -40,8 +43,8 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random
    ========================================================== */
 function seedDemo() {
   const daniel = { id: "u-daniel", name: "Daniel Drew", email: ADMIN_EMAIL, role: "admin", status: "approved", created_at: hoursAgo(24 * 120), last_seen_at: hoursAgo(48) };
-  const archer = { id: "u-archer", name: "Archer Johnson", email: "archer.j@example.com", role: "member", status: "approved", created_at: hoursAgo(24 * 90), last_seen_at: hoursAgo(30) };
-  const eli = { id: "u-eli", name: "Eli Bergstrom", email: "eli.bergstrom@example.com", role: "member", status: "approved", created_at: hoursAgo(24 * 60), last_seen_at: hoursAgo(72) };
+  const archer = { id: "u-archer", name: "Archer Johnson", email: "archer.j@example.com", role: "member", status: "approved", created_at: hoursAgo(24 * 90), last_seen_at: hoursAgo(30), avatar_url: SAMPLE_AV_ARCHER };
+  const eli = { id: "u-eli", name: "Eli Bergstrom", email: "eli.bergstrom@example.com", role: "member", status: "approved", created_at: hoursAgo(24 * 60), last_seen_at: hoursAgo(72), avatar_url: SAMPLE_AV_ELI };
   const maya = { id: "u-maya", name: "Maya Ortiz", email: "maya.ortiz@example.com", role: "member", status: "pending", created_at: hoursAgo(5), last_seen_at: null };
   const T = (o) => ({
     id: uid(), description: "", priority: "normal", category: "Other", status: "todo",
