@@ -31,6 +31,7 @@ const ICON = {
   image: (s) => svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>', s),
   imageOff: (s) => svg('<path d="M2 2l20 20"/><path d="M10.4 5H18a3 3 0 0 1 3 3v7.6M21 21H6a3 3 0 0 1-3-3V6"/><path d="m14 14-3.5-3.5L5 21"/>', s),
   upload: (s) => svg('<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', s),
+  send: (s) => svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', s),
   user: (s) => svg('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>', s),
   eye: (s) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
   google: () => '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.3V7.1H2.1a11 11 0 0 0 0 9.9z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
@@ -237,6 +238,12 @@ const isAdmin = () => S.profile && S.profile.role === "admin" && S.profile.statu
 const adminView = () => isAdmin() && !S.viewAsId;
 const me = () => (S.viewAsId ? S.profiles.find((p) => p.id === S.viewAsId) : S.profile) || S.profile;
 const myTasks = () => S.tasks.filter((t) => t.assignee_id === me().id);
+// Tasks the signed-in user created for someone else ("Assigned by me").
+const assignedByMe = () => S.tasks.filter((t) => t.created_by === S.profile.id && t.assignee_id !== S.profile.id);
+// Mirrors the database rules: the admin or the task's creator may edit fields and delete;
+// the assignee may only change status.
+const canManageTask = (t) => !!t && (isAdmin() || (!!S.profile && t.created_by === S.profile.id));
+const creatorName = (t) => (t && t.created_by ? profileName(t.created_by) : "");
 const profileName = (id) => { const p = S.profiles.find((x) => x.id === id); return p ? displayName(p) : "Unassigned"; };
 const demoPill = () => (isDemo() ? `<span class="pill-demo" title="${esc(S.backend.reason || "Demo mode")}">Demo</span>` : "");
 
@@ -524,16 +531,16 @@ function navItems() {
     { id: "calc", label: "Calculator", icon: ICON.calc },
   ];
   if (adminView()) items.push({ id: "team", label: "Team", icon: ICON.team, count: pending, alert: pending > 0 });
+  else items.push({ id: "assigned", label: "Assigned", icon: ICON.send });
   return items;
 }
 function sidebarHtml() {
-  const demoMember = S.profiles.find((p) => p.role === "member" && p.status === "approved");
   return `
     ${logoHtml(true)}
     <div class="nav-section">Workspace</div>
     ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count">${n.count}</span>` : ""}</button>`).join("")}
     <div class="sidebar-foot">
-      ${isDemo() && isAdmin() && demoMember ? `<div class="view-as"><span>${ICON.eye(15)}</span><span style="flex:1">View as member</span><button class="btn btn-sm ${S.viewAsId ? "btn-primary" : ""}" data-view-as>${S.viewAsId ? "On" : "Off"}</button></div>` : ""}
+      ${isDemo() ? `<div class="view-as"><span>${ICON.eye(15)}</span><span style="flex:1;min-width:0">Demo: ${esc(firstName(displayName(S.profile)))} <span style="color:var(--text-3)">(${isAdmin() ? "admin" : "member"})</span></span><button class="btn btn-sm" data-demo-switch>Switch</button></div>` : ""}
       <button class="nav-item" data-theme-toggle><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
     </div>`;
 }
@@ -542,8 +549,8 @@ function tabbarHtml() {
 }
 function topbarHtml() {
   const p = me();
-  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team" };
-  const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}` };
+  const titles = { home: `${greeting()}, ${esc(firstName(displayName(p)))}`, calc: "Calculator", team: "Team", assigned: "Assigned by me" };
+  const subs = { home: todayLong(), calc: "Quick math and robotics helpers", team: `Manage members and assignments for ${TEAM_NAME}`, assigned: "Tasks you've handed to teammates" };
   return `
     <span class="mobile-logo">${logoHtml(false)}</span>
     <div class="greet"><h1>${titles[S.view]}</h1><p>${subs[S.view]}</p></div>
@@ -583,15 +590,34 @@ function bindChrome() {
   if (!chromeBound) { root().addEventListener("click", onChromeClick); chromeBound = true; }
   window.onscroll = () => { const tb = $("[data-topbar]"); tb && tb.classList.toggle("scrolled", window.scrollY > 4); };
 }
-function toggleViewAs() {
-  const m = S.profiles.find((p) => p.role === "member" && p.status === "approved");
-  if (!m && !S.viewAsId) return;
-  S.viewAsId = S.viewAsId ? null : m.id;
-  S.openTaskId = null;
-  if (S.view === "team") S.view = "home";
-  refreshChrome();
-  renderView(true);
-  toast(S.viewAsId ? `Viewing as ${firstName(displayName(m))}` : "Back to admin view");
+// Demo mode only: sign the demo session in as another account so member flows can be tried.
+function openDemoSwitch() {
+  if (!isDemo()) return;
+  const people = S.profiles.filter((p) => p.status === "approved").sort((a, b) => (b.role === "admin") - (a.role === "admin") || displayName(a).localeCompare(displayName(b)));
+  openModal("Switch demo account", `<p style="margin:0 0 10px;color:var(--text-2);font-size:13px">Demo only: act as another team member to try what they can see and do.</p>
+    ${people.map((p) => `<div class="person">${avatarOf(p)}<div class="person-info"><strong>${esc(displayName(p))}${p.id === S.profile.id ? ` <span class="you-tag">current</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"}</span></div><div class="actions"><button class="btn btn-sm ${p.id === S.profile.id ? "" : "btn-primary"}" data-switch-to="${esc(p.id)}" ${p.id === S.profile.id ? "disabled" : ""}>Use</button></div></div>`).join("")}`, (m, close) => {
+    m.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-switch-to]"); if (!b) return;
+      close();
+      demoSwitchTo(b.dataset.switchTo);
+    });
+  });
+}
+async function demoSwitchTo(id) {
+  try {
+    stopLive();
+    S.backend.demoSwitchUser(id);
+    S.profile = await S.backend.getMyProfile();
+    S.prevSeen = S.profile.last_seen_at;
+    S.view = "home"; S.viewAsId = null; S.openTaskId = null; S.bannerDismissed = false;
+    S.teamFilter = { member: "", status: "" };
+    await loadAll();
+    computeChanges();
+    renderShell();
+    renderView(true);
+    startLive();
+    toast(`Now acting as ${firstName(displayName(S.profile))} (${isAdmin() ? "admin" : "member"})`);
+  } catch (err) { toast(err.message || "Couldn't switch account", "err"); }
 }
 function onChromeClick(e) {
   if (!e.target.closest(".shell, .tabbar")) return; // auth/status screens bind their own handlers
@@ -599,7 +625,7 @@ function onChromeClick(e) {
   if (nav) return switchView(nav.dataset.nav);
   if (e.target.closest("[data-theme-toggle]")) return toggleTheme();
   if (e.target.closest("[data-avatar]")) return toggleMenu();
-  if (e.target.closest("[data-view-as]")) return toggleViewAs();
+  if (e.target.closest("[data-demo-switch]")) return openDemoSwitch();
 }
 function toggleMenu() {
   const wrap = $(".menu-wrap");
@@ -611,7 +637,7 @@ function toggleMenu() {
     <div class="menu-head"><strong data-menu-name>${esc(displayName(S.profile))}</strong><span>${isAdmin() ? "Admin" : "Member"} · Team ${TEAM_NAME}</span></div>
     <button class="menu-item" data-menu="profile">${ICON.user(16)}<span>Profile</span></button>
     <button class="menu-item" data-menu="theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(16) : ICON.moon(16)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
-    ${isDemo() && isAdmin() ? `<button class="menu-item" data-menu="viewas">${ICON.eye(16)}<span>${S.viewAsId ? "Exit member view" : "View as member"}</span></button>` : ""}
+    ${isDemo() ? `<button class="menu-item" data-menu="demoswitch">${ICON.eye(16)}<span>Switch demo account</span></button>` : ""}
     <button class="menu-item danger" data-menu="signout">${ICON.out(16)}<span>Sign out</span></button>`;
   wrap.appendChild(el);
   el.animate(reduced() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(-6px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: EASE });
@@ -620,7 +646,7 @@ function toggleMenu() {
     e.stopPropagation();
     if (b.dataset.menu === "theme") { toggleTheme(); return; }
     closeMenu();
-    if (b.dataset.menu === "viewas") toggleViewAs();
+    if (b.dataset.menu === "demoswitch") openDemoSwitch();
     if (b.dataset.menu === "profile") openNameModal(S.profile.id);
     if (b.dataset.menu === "signout") { stopLive(); await S.backend.signOut(); }
   });
@@ -725,6 +751,7 @@ function renderView(animate) {
   if (S.view === "home") content.innerHTML = homeHtml();
   else if (S.view === "calc") content.innerHTML = calcHtml();
   else if (S.view === "team") content.innerHTML = teamHtml();
+  else if (S.view === "assigned") content.innerHTML = assignedHtml();
   bindView(content);
   if (animate) {
     if (reduced()) content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
@@ -777,6 +804,7 @@ function taskCardHtml(t) {
   const change = !S.viewAsId ? S.changes.get(t.id) : null;
   const open = S.openTaskId === t.id;
   const segIdx = { todo: 0, in_progress: 1, done: 2 }[t.status];
+  const byOther = t.created_by && t.created_by !== S.profile.id ? creatorName(t) : "";
   return `
   <article class="task ${t.status === "done" ? "is-done" : ""} ${open ? "open" : ""}" data-id="${esc(t.id)}">
     <button class="task-row" data-toggle aria-expanded="${open}">
@@ -788,6 +816,7 @@ function taskCardHtml(t) {
           <span class="${due.cls}">${esc(due.text)}</span>
           <span class="chip">${esc(t.category || "Other")}</span>
           ${t.status === "in_progress" ? `<span class="chip status-chip status-in_progress">In progress</span>` : ""}
+          ${byOther ? `<span class="by-line">by ${esc(firstName(byOther))}</span>` : ""}
         </span>
       </span>
       <span class="task-right"><span class="chev">${ICON.chev(18)}</span></span>
@@ -802,13 +831,15 @@ function taskCardHtml(t) {
           </div>
           <span class="stamp">${t.priority === "high" ? "High priority · " : ""}${t.status_updated_at ? "Status updated " + timeAgo(t.status_updated_at) : "Assigned " + timeAgo(t.created_at)}</span>
         </div>
+        ${byOther ? `<div class="assigned-by" data-assigned-by>${avatar(byOther, "avatar-xs", profileById(t.created_by)?.avatar_url)}<span>Assigned by <strong>${esc(byOther)}</strong></span></div>` : ""}
+        ${canManageTask(t) ? `<div class="task-manage"><button class="btn btn-sm" data-edit="${esc(t.id)}">${ICON.edit(14)} Edit</button><button class="btn btn-sm btn-ghost btn-danger" data-del="${esc(t.id)}">${ICON.trash(14)} Delete</button></div>` : ""}
       </div>
     </div>
   </article>`;
 }
 function tasksRegion() {
   const list = myTasks();
-  if (!list.length) return `<div class="empty">${ICON.check(28)}<div><strong style="color:var(--text)">No tasks yet</strong></div><div>When the admin assigns you something, it'll show up here.</div></div>`;
+  if (!list.length) return `<div class="empty">${ICON.check(28)}<div><strong style="color:var(--text)">No tasks yet</strong></div><div>When a teammate assigns you something, it'll show up here.</div></div>`;
   const g = groupTasks(list);
   const groups = [["overdue", "Overdue", g.overdue], ["soon", "Due soon", g.soon], ["later", "Later", g.later], ["done", "Done", g.done]];
   return groups.filter(([, , arr]) => arr.length).map(([k, label, arr]) => `
@@ -855,7 +886,7 @@ function homeHtml() {
     <div class="stats" data-region="stats" data-stagger>${statsRegion()}</div>
     <div class="dash-grid">
       <section class="card" data-stagger>
-        <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(displayName(p)) : "Assigned to you"}</span></div>
+        <div class="card-head"><h2>My tasks</h2><span class="sub">${S.viewAsId ? esc(displayName(p)) : "Assigned to you"}</span>${S.viewAsId ? "" : `<div class="right"><button class="btn btn-sm btn-primary" data-new-task>${ICON.plus(14)} New task</button></div>`}</div>
         <div class="card-body" data-region="tasks">${tasksRegion()}</div>
       </section>
       <div class="dash-side">
@@ -1004,6 +1035,7 @@ function onHomeClick(e) {
   const tog = e.target.closest("[data-toggle]");
   if (tog) { toggleTask(tog.closest(".task")); return true; }
   if (e.target.closest("[data-np-set]")) { openNameModal(S.profile.id); return true; }
+  if (e.target.closest("[data-new-task]")) { openNewTask(); return true; }
   if (e.target.closest("[data-np-dismiss]")) { dismissNamePrompt(); return true; }
   if (e.target.closest("[data-dismiss-banner]")) {
     S.bannerDismissed = true;
@@ -1114,7 +1146,7 @@ function allTasksRegion() {
       const due = relDue(t.due_date, t.status === "done");
       const nm = profileName(t.assignee_id);
       return `<tr data-tid="${esc(t.id)}">
-        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}</span></td>
+        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.created_by && t.created_by !== S.profile.id ? " · by " + esc(firstName(creatorName(t))) : ""}</span></td>
         <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
         <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
@@ -1195,9 +1227,15 @@ function rowFlash(sel) {
 }
 async function onContentClick(e) {
   if (S.view === "home" && onHomeClick(e)) return;
+  const t = e.target;
+  // Task actions work in every view; permissions are checked inside (admin or the task's creator).
+  if (t.closest("[data-new-task]")) return openNewTask();
+  const edit = t.closest("[data-edit]");
+  if (edit) return openEditTask(edit.dataset.edit);
+  const del = t.closest("[data-del]");
+  if (del) return deleteTaskFlow(del);
   if (S.view !== "team") return;
   const b = S.backend;
-  const t = e.target;
   const rn = t.closest("[data-rename]");
   if (rn) return openNameModal(rn.dataset.rename);
   const rmp = t.closest("[data-rmphoto]");
@@ -1236,20 +1274,6 @@ async function onContentClick(e) {
     catch (err) { toast(err.message, "err"); }
     return;
   }
-  const edit = t.closest("[data-edit]");
-  if (edit) return openEditTask(edit.dataset.edit);
-  const del = t.closest("[data-del]");
-  if (del) {
-    const task = S.tasks.find((x) => x.id === del.dataset.del);
-    if (!(await confirmDialog("Delete task?", `“${task.title}” will be removed for everyone. This can't be undone.`, "Delete", true))) return;
-    try {
-      await b.deleteTask(task.id);
-      S.tasks = S.tasks.filter((x) => x.id !== task.id);
-      toast("Task deleted");
-      animateOut(del.closest("tr"), afterDataChange);
-    } catch (err) { toast(err.message, "err"); }
-    return;
-  }
   const delAnn = t.closest("[data-del-ann]");
   if (delAnn) {
     if (!(await confirmDialog("Delete announcement?", "It will disappear from everyone's dashboard.", "Delete", true))) return;
@@ -1263,6 +1287,20 @@ async function onContentClick(e) {
     try { await b.deleteEvent(delEv.dataset.delEv); S.events = S.events.filter((x) => x.id !== delEv.dataset.delEv); toast("Event deleted"); afterDataChange(); }
     catch (err) { toast(err.message, "err"); }
   }
+}
+async function deleteTaskFlow(del) {
+  const task = S.tasks.find((x) => x.id === del.dataset.del);
+  if (!task) return;
+  if (!canManageTask(task)) return toast("Only the person who assigned this task can delete it.", "err");
+  if (!(await confirmDialog("Delete task?", `“${task.title}” will be removed for everyone. This can't be undone.`, "Delete", true))) return;
+  try {
+    await S.backend.deleteTask(task.id);
+    S.tasks = S.tasks.filter((x) => x.id !== task.id);
+    if (S.openTaskId === task.id) S.openTaskId = null;
+    S.changes.delete(task.id);
+    toast("Task deleted");
+    animateOut(del.closest("tr, .task"), afterDataChange);
+  } catch (err) { toast(err.message, "err"); }
 }
 function animateOut(el, done) {
   if (!el || reduced()) return done();
@@ -1677,9 +1715,60 @@ function bindPhotoSection(m, p, self) {
   }
 }
 
+/* ---------------- Assigned by me (members) ---------------- */
+function assignedRegion() {
+  const rows = assignedByMe().sort((a, b) => (a.status === "done") - (b.status === "done") || (a.due_date || "9999").localeCompare(b.due_date || "9999"));
+  if (!rows.length) return `<div class="empty">${ICON.send(26)}<div><strong style="color:var(--text)">Nothing assigned yet</strong></div><div>Tasks you create for teammates show up here so you can track them.</div></div>`;
+  return `<div class="table-wrap"><table class="tbl tbl-stack"><thead><tr><th>Task</th><th>Assigned to</th><th class="hide-m">Due</th><th>Status</th><th></th></tr></thead><tbody>
+    ${rows.map((t) => {
+      const due = relDue(t.due_date, t.status === "done");
+      const nm = profileName(t.assignee_id);
+      return `<tr data-tid="${esc(t.id)}">
+        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.priority === "high" ? " · High priority" : ""}</span></td>
+        <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap" data-assignee>${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url)}${esc(firstName(nm))}</span></td>
+        <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
+        <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
+        <td><div class="row-actions"><button class="icon-btn" data-edit="${esc(t.id)}" aria-label="Edit">${ICON.edit(15)}</button><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Delete" style="color:var(--danger)">${ICON.trash(15)}</button></div></td>
+      </tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+function assignedSub() {
+  const open = assignedByMe().filter((t) => t.status !== "done").length;
+  return `${open} open`;
+}
+function assignedHtml() {
+  return `
+    <section class="card" data-stagger>
+      <div class="card-head">${ICON.send(16)}<h2>Assigned by me</h2><span class="sub" data-region="assignedsub">${assignedSub()}</span><div class="right"><button class="btn btn-sm btn-primary" data-new-task>${ICON.plus(14)} New task</button></div></div>
+      <div class="card-body" data-region="assigned">${assignedRegion()}</div>
+    </section>`;
+}
+Object.assign(REGIONS, { assigned: assignedRegion, assignedsub: assignedSub });
+function openNewTask() {
+  openModal("New task", `<form class="inline-form" data-new-form novalidate>${taskFormHtml()}<div class="form-error" data-err></div><div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">${ICON.plus(16)} Assign task</button></div></form>`, (m, close) => {
+    const f = $("form", m);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $('button[type="submit"]', f);
+      try {
+        const v = readTaskForm(f);
+        setBusy(btn, true, "Assigning…");
+        const row = await S.backend.createTask({ ...v, status: "todo" });
+        if (row && !S.tasks.some((x) => x.id === row.id)) S.tasks.push(row);
+        if (row) S.known.set(row.id, row.edited_at);
+        toast(v.assignee_id === S.profile.id ? "Task added to your list" : `Task assigned to ${firstName(profileName(v.assignee_id))}`);
+        close();
+        afterDataChange();
+        if (row) rowFlash(`tr[data-tid="${CSS.escape(row.id)}"]`);
+      } catch (err) { setBusy(btn, false); $("[data-err]", f).textContent = err.message; }
+    });
+  });
+}
+
 function openEditTask(id) {
   const t = S.tasks.find((x) => x.id === id);
   if (!t) return;
+  if (!canManageTask(t)) return toast("Only the person who assigned this task can edit it.", "err");
   openModal("Edit task", `<form class="inline-form" data-edit-form novalidate>${taskFormHtml(t, true)}<div class="form-error" data-err></div><div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div></form>`, (m, close) => {
     const f = $("form", m);
     f.addEventListener("submit", async (e) => {

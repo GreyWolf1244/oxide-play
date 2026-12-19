@@ -56,6 +56,8 @@ function seedDemo() {
     T({ title: "Write autonomous route — left side", description: "Two-ring route from the left start tile. Keep it under 14 s so we have buffer.", assignee_id: daniel.id, priority: "high", category: "Code", due_date: addDays(1), created_at: hoursAgo(26), edited_at: hoursAgo(26) }),
     T({ title: "Notebook: document intake redesign", description: "Photos, the problem we hit, the three options we sketched, and why we picked the flex-wheel version.", assignee_id: daniel.id, priority: "normal", category: "Notebook", due_date: addDays(6), created_at: hoursAgo(24 * 4), edited_at: hoursAgo(5) }),
     T({ title: "Rebuild intake with flex wheels", description: "Swap the 2\" flex wheels for the 3.25\" ones and re-tension the chain.", assignee_id: archer.id, priority: "normal", category: "Build", due_date: addDays(2) }),
+    T({ title: "Charge and label all batteries", description: "Every battery charged and numbered before Thursday so we can track which ones are weak.", assignee_id: daniel.id, created_by: archer.id, priority: "normal", category: "Other", due_date: addDays(4), created_at: hoursAgo(30), edited_at: hoursAgo(30) }),
+    T({ title: "Print new intake spacers", description: "Four 8 mm spacers in PETG.", assignee_id: eli.id, created_by: archer.id, priority: "low", category: "Build", due_date: addDays(5), created_at: hoursAgo(28), edited_at: hoursAgo(28) }),
     T({ title: "Driver practice — 10 skills runs", description: "Record your best score.", assignee_id: archer.id, priority: "low", category: "Drive practice", due_date: addDays(-3), status: "done", status_updated_at: hoursAgo(40), completed_at: hoursAgo(40) }),
   ];
   const announcements = [
@@ -77,6 +79,15 @@ function createDemoBackend(reason) {
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const me = () => db.profiles.find((p) => p.id === db.sessionUserId) || null;
   const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+  // Mirrors the Supabase rules (supabase.sql): admin has full control; approved members
+  // see tasks assigned to them or created by them, create tasks for any approved member,
+  // edit/delete what they created, and only change status on tasks someone else created.
+  const isAdm = () => { const p = me(); return !!p && p.role === "admin" && p.status === "approved"; };
+  const isAppr = () => { const p = me(); return !!p && p.status === "approved"; };
+  const canSee = (t) => isAdm() || (isAppr() && (t.assignee_id === db.sessionUserId || t.created_by === db.sessionUserId));
+  const needAdmin = () => { if (!isAdm()) throw new Error("Only the team admin can do that."); };
+  const findTask = (id) => { const t = db.tasks.find((x) => x.id === id); if (!t || !canSee(t)) throw new Error("Task not found"); return t; };
+  const TASK_FIELDS = ["title", "description", "assignee_id", "priority", "category", "due_date"];
 
   return {
     mode: "demo",
@@ -151,14 +162,12 @@ function createDemoBackend(reason) {
     async listTasks() {
       const p = me();
       if (!p) return [];
-      const rows = p.role === "admin" ? db.tasks : db.tasks.filter((t) => t.assignee_id === p.id);
-      return clone(rows);
+      return clone(db.tasks.filter(canSee));
     },
     async listAnnouncements() { return clone(db.announcements).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
     async listEvents() { return clone(db.events).sort((a, b) => a.event_date.localeCompare(b.event_date)); },
     async updateTaskStatus(id, status) {
-      const t = db.tasks.find((x) => x.id === id);
-      if (!t) throw new Error("Task not found");
+      const t = findTask(id);
       t.status = status;
       t.status_updated_at = nowIso();
       t.completed_at = status === "done" ? nowIso() : null;
@@ -167,35 +176,53 @@ function createDemoBackend(reason) {
     },
     async createTask(fields) {
       await wait();
-      const t = { id: uid(), status: "todo", created_by: db.sessionUserId, created_at: nowIso(), edited_at: nowIso(), status_updated_at: null, completed_at: null, ...fields };
+      if (!isAppr()) throw new Error("Your account needs approval before you can create tasks.");
+      const assignee = db.profiles.find((x) => x.id === fields.assignee_id);
+      if (!assignee || (!isAdm() && assignee.status !== "approved")) throw new Error("Choose an approved team member.");
+      const t = { id: uid(), status: "todo", created_at: nowIso(), edited_at: nowIso(), status_updated_at: null, completed_at: null, ...fields, created_by: isAdm() && fields.created_by ? fields.created_by : db.sessionUserId };
       db.tasks.push(t);
       emit("tasks");
       return clone(t);
     },
     async updateTask(id, fields) {
       await wait();
-      const t = db.tasks.find((x) => x.id === id);
-      if (!t) throw new Error("Task not found");
-      Object.assign(t, fields, { edited_at: nowIso() });
+      const t = findTask(id);
+      const patch = { ...fields };
+      if (!isAdm()) {
+        // guard_task: non-creators keep every field but status; nobody but the admin moves created_by/created_at.
+        if (t.created_by !== db.sessionUserId) TASK_FIELDS.forEach((k) => delete patch[k]);
+        delete patch.created_by; delete patch.created_at;
+        if ("assignee_id" in patch) { const a = db.profiles.find((x) => x.id === patch.assignee_id); if (!a || a.status !== "approved") throw new Error("Choose an approved team member."); }
+      }
+      Object.assign(t, patch, { edited_at: t.created_by === db.sessionUserId || isAdm() ? nowIso() : t.edited_at });
+      fields = patch;
       if (fields.status) { t.status_updated_at = nowIso(); t.completed_at = fields.status === "done" ? (t.completed_at || nowIso()) : null; }
       emit("tasks");
       return clone(t);
     },
-    async deleteTask(id) { db.tasks = db.tasks.filter((x) => x.id !== id); emit("tasks"); },
+    async deleteTask(id) {
+      const t = findTask(id);
+      if (!isAdm() && t.created_by !== db.sessionUserId) throw new Error("You can only delete tasks you created.");
+      db.tasks = db.tasks.filter((x) => x.id !== id); emit("tasks");
+    },
     async setProfileStatus(id, status) {
+      needAdmin();
       const p = db.profiles.find((x) => x.id === id);
       if (p) { p.status = status; emit("profiles"); }
     },
     async postAnnouncement(text, author_name) {
+      needAdmin();
       const a = { id: uid(), text, author_name, created_at: nowIso() };
       db.announcements.push(a); emit("announcements"); return clone(a);
     },
-    async deleteAnnouncement(id) { db.announcements = db.announcements.filter((x) => x.id !== id); emit("announcements"); },
-    async addEvent(e) { const ev = { id: uid(), location: "", notes: "", ...e }; db.events.push(ev); emit("events"); return clone(ev); },
-    async deleteEvent(id) { db.events = db.events.filter((x) => x.id !== id); emit("events"); },
+    async deleteAnnouncement(id) { needAdmin(); db.announcements = db.announcements.filter((x) => x.id !== id); emit("announcements"); },
+    async addEvent(e) { needAdmin(); const ev = { id: uid(), location: "", notes: "", ...e }; db.events.push(ev); emit("events"); return clone(ev); },
+    async deleteEvent(id) { needAdmin(); db.events = db.events.filter((x) => x.id !== id); emit("events"); },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     // Demo-only helpers
     demoListPeople() { return clone(db.profiles); },
+    // Switch the demo session to another account (no password), so member flows can be tried.
+    demoSwitchUser(id) { const p = db.profiles.find((x) => x.id === id); if (!p) throw new Error("Member not found"); db.sessionUserId = p.id; },
     demoApproveSelf() { const p = me(); if (p) { p.status = "approved"; emit("profiles"); } },
   };
 }
@@ -315,15 +342,23 @@ function createSupabaseBackend(sb, recoveryFromUrl) {
       return unwrap(await sb.from("tasks").update(patch).eq("id", id).select().maybeSingle());
     },
     async createTask(fields) {
-      const row = { ...fields, created_by: cachedUser?.id, edited_at: nowIso() };
+      const u = cachedUser || (await this.getUser());
+      if (!u) throw new Error("Sign in first.");
+      const row = { ...fields, created_by: u.id, edited_at: nowIso() };
       return unwrap(await sb.from("tasks").insert(row).select().single());
     },
     async updateTask(id, fields) {
       const patch = { ...fields, edited_at: nowIso() };
       if (fields.status) { patch.status_updated_at = nowIso(); if (fields.status !== "done") patch.completed_at = null; }
-      return unwrap(await sb.from("tasks").update(patch).eq("id", id).select().maybeSingle());
+      const row = unwrap(await sb.from("tasks").update(patch).eq("id", id).select().maybeSingle());
+      if (!row) throw new Error("You don't have permission to change that task.");
+      return row;
     },
-    async deleteTask(id) { unwrap(await sb.from("tasks").delete().eq("id", id)); },
+    async deleteTask(id) {
+      const rows = unwrap(await sb.from("tasks").delete().eq("id", id).select("id"));
+      // RLS filters silently: no row back means the delete wasn't allowed.
+      if (!rows || !rows.length) throw new Error("You can only delete tasks you created.");
+    },
     async setProfileStatus(id, status) { unwrap(await sb.from("profiles").update({ status }).eq("id", id)); },
     async postAnnouncement(text, author_name) { return unwrap(await sb.from("announcements").insert({ text, author_name }).select().single()); },
     async deleteAnnouncement(id) { unwrap(await sb.from("announcements").delete().eq("id", id)); },
