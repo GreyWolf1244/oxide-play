@@ -208,6 +208,7 @@ label.chk { margin-top: 14px; color: var(--tx2); cursor: pointer }
 .popm.right { transform: translateX(-200px); max-height: 60vh; overflow-y: auto }
 .popi { text-align: left; padding: 6px 9px; border-radius: 6px; font-size: 12.5px; display: flex; gap: 8px; align-items: center } .popi:hover, .popi.on { background: #2a2e36 }
 .popx { font-size: 11px; color: var(--mut); margin-left: auto }
+.canvas-wrap { flex: 1; position: relative; min-height: 0; display: flex; flex-direction: column }
 .canvas { flex: 1; overflow: auto; padding: 26px 0 60px; background: radial-gradient(120% 80% at 50% 0%, #1b1e23, #121417); position: relative }
 .zoomctl { position: absolute; bottom: 16px; right: 18px; z-index: 5; display: flex; gap: 2px; background: #1b1e23; border: 1px solid #2a2e35; border-radius: 8px; padding: 2px; box-shadow: 0 6px 20px rgba(0,0,0,.4) }
 .zoomctl button { padding: 2px 8px; border-radius: 6px; font-size: 11.5px; color: var(--mut) } .zoomctl button:hover, .zoomctl button.on { color: #fff; background: #2a2e36 }

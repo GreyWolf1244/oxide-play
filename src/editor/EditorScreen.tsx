@@ -263,12 +263,13 @@ function Canvas({ W, H, P, pages, geom, editor, header, head }: { W: number; H: 
   const z = zoom === 'fit' ? Math.min(1.1, Math.max(0.4, (avail - 64) / W)) : zoom
   const stackH = pages * P - (P - H)
   return (
-    <div className="canvas" ref={wrap}>
-      <div className="zoomctl">
+    <div className="canvas-wrap">
+    <div className="zoomctl">
         <button onClick={() => setZoom(Math.max(0.4, Math.round((z - 0.1) * 10) / 10))}>−</button>
         <button onClick={() => setZoom('fit')} className={zoom === 'fit' ? 'on' : ''}>{Math.round(z * 100)}%</button>
         <button onClick={() => setZoom(Math.min(2, Math.round((z + 0.1) * 10) / 10))}>＋</button>
       </div>
+    <div className="canvas" ref={wrap}>
       <div className="zoomwrap" style={{ width: W * z, height: stackH * z }}>
         <div className="stack" style={{ width: W, height: stackH, transform: `scale(${z})` }}>
           {Array.from({ length: pages }).map((_, i) => {
@@ -285,6 +286,7 @@ function Canvas({ W, H, P, pages, geom, editor, header, head }: { W: number; H: 
           </div>
         </div>
       </div>
+    </div>
     </div>
   )
 }
