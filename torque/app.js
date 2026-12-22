@@ -3,6 +3,7 @@ import { createBackend, localDateStr, REACTIONS, VAULT_MAX_BYTES, VAULT_FILES_PE
 import { playIntro, prefersReducedMotion } from "./intro.js";
 import { mountCalculator, moveIndicator } from "./calc.js";
 import { ADMIN_EMAIL, TEAM_NAME } from "./config.js";
+import { prefs, setPref, resetPrefs, onPrefsChange, hour12, osReducedMotion } from "./prefs.js";
 
 /* ==========================================================
    Icons (inline SVG)
@@ -43,6 +44,7 @@ const ICON = {
   file: (s) => svg('<path d="M14 2.5H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5z"/><path d="M14 2.5v5h5"/>', s),
   download: (s) => svg('<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>', s),
   lock: (s) => svg('<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>', s),
+  sliders: (s) => svg('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', s),
   arrowDown: (s) => svg('<path d="M12 5v14M6 13l6 6 6-6"/>', s),
   spinner: (s = 16) => `<svg class="spin" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>`,
 };
@@ -144,11 +146,10 @@ const todayLong = () => new Date().toLocaleDateString("en-US", { weekday: "long"
    Theme
    ========================================================== */
 function getTheme() { return document.documentElement.getAttribute("data-theme") || "light"; }
-function setTheme(t) {
-  document.documentElement.setAttribute("data-theme", t);
-  try { localStorage.setItem("torque-theme", t); } catch (_) {}
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = t === "dark" ? "#0b0c0f" : "#f6f7f9";
+// Theme lives in preferences (prefs.js applies data-theme and keeps the old "torque-theme" key in sync).
+function setTheme(t) { setPref("theme", t); syncThemeChrome(); }
+function syncThemeChrome() {
+  const t = getTheme();
   $$("[data-theme-icon]").forEach((el) => (el.innerHTML = t === "dark" ? ICON.sun(17) : ICON.moon(17)));
   $$("[data-theme-label]").forEach((el) => (el.textContent = t === "dark" ? "Light mode" : "Dark mode"));
 }
@@ -572,10 +573,11 @@ function sidebarHtml() {
   return `
     ${logoHtml(true)}
     <div class="nav-section">Workspace</div>
-    ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count${n.alert ? " alert" : ""}" data-count-for="${n.id}">${n.count > 99 ? "99+" : n.count}</span>` : ""}</button>`).join("")}
+    ${navItems().map((n) => `<button class="nav-item ${S.view === n.id ? "active" : ""}" data-nav="${n.id}" title="${n.label}">${n.icon(18)}<span>${n.label}</span>${n.count ? `<span class="count${n.alert ? " alert" : ""}" data-count-for="${n.id}">${n.count > 99 ? "99+" : n.count}</span>` : ""}</button>`).join("")}
     <div class="sidebar-foot">
       ${isDemo() ? `<div class="view-as"><span>${ICON.eye(15)}</span><span style="flex:1;min-width:0">Demo: ${esc(firstName(displayName(S.profile)))} <span style="color:var(--text-3)">(${isAdmin() ? "admin" : "member"})</span></span><button class="btn btn-sm" data-demo-switch>Switch</button></div>` : ""}
-      <button class="nav-item" data-theme-toggle><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
+      <button class="nav-item" data-open-prefs title="Preferences">${ICON.sliders(17)}<span>Preferences</span></button>
+      <button class="nav-item" data-theme-toggle title="Toggle light/dark"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(17) : ICON.moon(17)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
     </div>`;
 }
 function tabbarHtml() {
@@ -628,7 +630,7 @@ function bindChrome() {
 function openDemoSwitch() {
   if (!isDemo()) return;
   const people = S.profiles.filter((p) => p.status === "approved").sort((a, b) => (b.role === "admin") - (a.role === "admin") || displayName(a).localeCompare(displayName(b)));
-  openModal("Switch demo account", `<p style="margin:0 0 10px;color:var(--text-2);font-size:13px">Demo only: act as another team member to try what they can see and do.</p>
+  openModal("Switch demo account", `<p style="margin:0 0 10px;color:var(--text-2);font-size:calc(13px * var(--text-scale, 1))">Demo only: act as another team member to try what they can see and do.</p>
     ${people.map((p) => `<div class="person">${avatarOf(p)}<div class="person-info"><strong>${esc(displayName(p))}${p.id === S.profile.id ? ` <span class="you-tag">current</span>` : ""}</strong><span>${p.role === "admin" ? "Admin" : "Member"}</span></div><div class="actions"><button class="btn btn-sm ${p.id === S.profile.id ? "" : "btn-primary"}" data-switch-to="${esc(p.id)}" ${p.id === S.profile.id ? "disabled" : ""}>Use</button></div></div>`).join("")}`, (m, close) => {
     m.addEventListener("click", (e) => {
       const b = e.target.closest("[data-switch-to]"); if (!b) return;
@@ -643,7 +645,7 @@ async function demoSwitchTo(id) {
     S.backend.demoSwitchUser(id);
     S.profile = await S.backend.getMyProfile();
     S.prevSeen = S.profile.last_seen_at;
-    S.view = "home"; S.viewAsId = null; S.openTaskId = null; S.bannerDismissed = false;
+    S.view = startView(); S.viewAsId = null; S.openTaskId = null; S.bannerDismissed = false;
     S.teamFilter = { member: "", status: "" };
     resetChatLocal();
     await loadAll();
@@ -659,6 +661,7 @@ function onChromeClick(e) {
   const nav = e.target.closest("[data-nav]");
   if (nav) return switchView(nav.dataset.nav);
   if (e.target.closest("[data-theme-toggle]")) return toggleTheme();
+  if (e.target.closest("[data-open-prefs]")) return openPrefs();
   if (e.target.closest("[data-avatar]")) return toggleMenu();
   if (e.target.closest("[data-demo-switch]")) return openDemoSwitch();
 }
@@ -671,6 +674,7 @@ function toggleMenu() {
   el.innerHTML = `
     <div class="menu-head"><strong data-menu-name>${esc(displayName(S.profile))}</strong><span>${isAdmin() ? "Admin" : "Member"} · Team ${TEAM_NAME}</span></div>
     <button class="menu-item" data-menu="profile">${ICON.user(16)}<span>Profile</span></button>
+    <button class="menu-item" data-menu="prefs">${ICON.sliders(16)}<span>Preferences</span></button>
     <button class="menu-item" data-menu="theme"><span data-theme-icon>${getTheme() === "dark" ? ICON.sun(16) : ICON.moon(16)}</span><span data-theme-label>${getTheme() === "dark" ? "Light mode" : "Dark mode"}</span></button>
     ${isDemo() ? `<button class="menu-item" data-menu="demoswitch">${ICON.eye(16)}<span>Switch demo account</span></button>` : ""}
     <button class="menu-item danger" data-menu="signout">${ICON.out(16)}<span>Sign out</span></button>`;
@@ -683,6 +687,7 @@ function toggleMenu() {
     closeMenu();
     if (b.dataset.menu === "demoswitch") openDemoSwitch();
     if (b.dataset.menu === "profile") openNameModal(S.profile.id);
+    if (b.dataset.menu === "prefs") openPrefs();
     if (b.dataset.menu === "signout") { stopLive(); await S.backend.signOut(); }
   });
   setTimeout(() => document.addEventListener("click", outsideMenu), 0);
@@ -702,7 +707,7 @@ async function enterApp() {
   stopLive();
   resetChatLocal();
   S.prevSeen = S.profile.last_seen_at;
-  S.view = "home";
+  S.view = startView();
   S.viewAsId = null;
   S.bannerDismissed = false;
   await loadAll();
@@ -724,6 +729,7 @@ async function enterApp() {
       ];
   S.backend.touchLastSeen().catch((e) => console.warn("last_seen_at update failed", e));
   startLive();
+  if (!prefs().intro) { revealDashboard(); return; }
   await playIntro({
     el: $("#intro"),
     firstName: firstName(displayName(S.profile)),
@@ -1290,7 +1296,7 @@ function allTasksRegion() {
       const due = relDue(t.due_date, t.status === "done");
       const nm = profileName(t.assignee_id);
       return `<tr data-tid="${esc(t.id)}">
-        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.created_by && t.created_by !== S.profile.id ? " · by " + esc(firstName(creatorName(t))) : ""}</span></td>
+        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:calc(11.5px * var(--text-scale, 1));color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.created_by && t.created_by !== S.profile.id ? " · by " + esc(firstName(creatorName(t))) : ""}</span></td>
         <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url, t.assignee_id)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
         <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
@@ -1871,7 +1877,7 @@ function assignedRegion() {
       const due = relDue(t.due_date, t.status === "done");
       const nm = profileName(t.assignee_id);
       return `<tr data-tid="${esc(t.id)}">
-        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:11.5px;color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.priority === "high" ? " · High priority" : ""}</span></td>
+        <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:calc(11.5px * var(--text-scale, 1));color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.priority === "high" ? " · High priority" : ""}</span></td>
         <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap" data-assignee>${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url, t.assignee_id)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
         <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
@@ -1945,7 +1951,10 @@ const VAULT_TOTAL_BYTES = 1024 * 1024 * 1024; // Supabase free plan storage
 const nameOf = (id) => { const p = profileById(id); return p ? displayName(p) : "Former member"; };
 const listNames = (arr) => (arr.length <= 1 ? arr.join("") : arr.length === 2 ? `${arr[0]} and ${arr[1]}` : `${arr.slice(0, -1).join(", ")} and ${arr[arr.length - 1]}`);
 const pickerLabel = (p) => displayName(p) + (p.id === S.profile.id ? " (you)" : "") + (S.online.has(p.id) && p.id !== S.profile.id ? "  🟢" : "");
-const clockTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+// Time of day in the user's chosen format (Preferences > Time format).
+const timeOpts = () => (hour12() ? { hour: "numeric", minute: "2-digit", hour12: true } : { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const clockTime = (iso) => new Date(iso).toLocaleTimeString("en-US", timeOpts());
+const fullStamp = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", ...timeOpts() });
 function dayLabel(iso) {
   const d = new Date(iso); const k = localDateStr(d);
   const n = daysUntil(k);
@@ -2153,11 +2162,11 @@ function messageHtml(m, grouped, files, reactions) {
   const p = profileById(m.sender_id);
   const name = nameOf(m.sender_id);
   const time = clockTime(m.created_at);
-  const full = new Date(m.created_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const full = fullStamp(m.created_at);
   const ups = (!m.pending && S.uploading.get(m.id)) || [];
   const pendFiles = m.pending ? (m.files || []).map((f) => uploadingCardHtml(f)) : [];
   const fileHtml = [...files.map(fileCardHtml), ...ups.map(uploadingCardHtml), ...pendFiles].join("");
-  const body = m.body ? `<div class="msg-body">${linkify(m.body)}</div>` : !fileHtml ? `<div class="msg-body msg-removed">File removed</div>` : "";
+  const body = m.body ? `<div class="msg-body" title="${esc(full)}">${linkify(m.body)}</div>` : !fileHtml ? `<div class="msg-body msg-removed">File removed</div>` : "";
   const canDel = !m.pending && (isAdmin() || m.sender_id === S.profile.id);
   return `<div class="msg${grouped ? " grouped" : ""}${m.pending ? " pending" : ""}${m.failed ? " failed" : ""}${m.sender_id === S.profile.id ? " mine" : ""}" data-mid="${esc(m.id)}">
     <div class="msg-gutter">${grouped ? `<time class="msg-hovertime" title="${esc(full)}">${time}</time>` : avatar(name, "", p && p.avatar_url, m.sender_id)}</div>
@@ -2165,6 +2174,7 @@ function messageHtml(m, grouped, files, reactions) {
       ${grouped ? "" : `<div class="msg-head"><strong>${esc(name)}</strong><time title="${esc(full)}" datetime="${esc(m.created_at)}">${time}</time></div>`}
       ${body}
       ${fileHtml ? `<div class="msg-files">${fileHtml}</div>` : ""}
+      ${grouped ? `<time class="msg-stamp" datetime="${esc(m.created_at)}">${time}</time>` : ""}
       ${m.pending ? "" : reactionsHtml(m.id, reactions)}
       ${m.failed ? `<div class="msg-failed">${ICON.alert(13)} Not sent. <button class="link-btn" data-retry="${esc(m.id)}">Retry</button> · <button class="link-btn" data-discard="${esc(m.id)}">Discard</button></div>` : m.pending ? `<div class="msg-sending">Sending…</div>` : ""}
     </div>
@@ -2216,7 +2226,7 @@ function chatHtml() {
             ${canDict ? `<button class="icon-btn mic-btn" data-mic type="button" title="Dictate (Ctrl+Space)" aria-label="Dictate" aria-pressed="false">${ICON.mic(18)}</button>` : ""}
             <button class="btn btn-primary send-btn" data-send type="button" aria-label="Send" disabled>${ICON.send(16)}</button>
           </div>
-          <div class="cmp-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line${canDict ? ` · <kbd>Ctrl</kbd>+<kbd>Space</kbd> to dictate` : ""} · drop files to attach</div>
+          <div class="cmp-hint" data-cmp-hint>${cmpHintHtml()}</div>
         </div>
         <div class="drop-veil" data-drop-veil hidden><div>${ICON.upload(26)}<strong>Drop files to attach</strong><span>Up to 10 MB each · saved in the vault</span></div></div>
       </section>
@@ -2225,6 +2235,11 @@ function chatHtml() {
         <div class="card-body" data-region="chatpeople">${chatPeopleRegion()}</div>
       </aside>
     </div>`;
+}
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+function cmpHintHtml() {
+  const send = prefs().enterSend ? `<kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line` : `<kbd>${isMac ? "⌘" : "Ctrl"}</kbd>+<kbd>Enter</kbd> to send · <kbd>Enter</kbd> new line`;
+  return `${send}${SpeechRec ? ` · <kbd>Ctrl</kbd>+<kbd>Space</kbd> to dictate` : ""} · drop files to attach`;
 }
 const nearBottom = (log) => log.scrollHeight - log.scrollTop - log.clientHeight < 90;
 function renderChatLog(forceBottom = false) {
@@ -2261,7 +2276,9 @@ function bindChat(content) {
 
   input.addEventListener("input", () => { autosize(); if (input.value.trim()) pingTyping(); else stopTyping(); });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendChat(); }
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+    if (prefs().enterSend) { if (!e.shiftKey) { e.preventDefault(); sendChat(); } }
+    else if (e.ctrlKey || e.metaKey) { e.preventDefault(); sendChat(); }
   });
   sendBtn.addEventListener("click", () => { sendChat(); input.focus(); });
   const mic = $("[data-mic]", content);
@@ -2700,6 +2717,129 @@ function onChatVaultClick(e) {
   }
   return false;
 }
+
+/* ==========================================================
+   Preferences (per browser, saved by prefs.js in localStorage)
+   ========================================================== */
+const START_PAGES = ["home", "chat", "vault", "calc"];
+const startView = () => (START_PAGES.includes(prefs().startPage) ? prefs().startPage : "home");
+const ACCENTS = [["blue", "Blue", "#2563eb"], ["teal", "Teal", "#0d9488"], ["violet", "Violet", "#7c3aed"], ["orange", "Orange", "#ea580c"], ["green", "Green", "#16a34a"]];
+const accentName = () => (ACCENTS.find((a) => a[0] === prefs().accent) || ACCENTS[0])[1].toLowerCase();
+let prefsModal = null; // { el, sync } while the Preferences modal is open
+
+function prefSeg(key, opts, label) {
+  const v = prefs()[key];
+  return `<div class="pseg" role="radiogroup" aria-label="${esc(label)}" data-pref="${key}">${opts.map(([val, text]) => `<button type="button" role="radio" data-val="${esc(val)}" class="${v === val ? "on" : ""}" aria-checked="${v === val}">${text}</button>`).join("")}</div>`;
+}
+function prefSwitch(key, label) {
+  const on = !!prefs()[key];
+  return `<button type="button" class="pswitch${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-pref-bool="${key}"><span class="pswitch-knob"></span></button>`;
+}
+function prefRow(title, desc, control, extra = "") {
+  return `<div class="prefs-row"${extra}><div class="pl"><strong>${title}</strong>${desc ? `<span>${desc}</span>` : ""}</div><div class="pc">${control}</div></div>`;
+}
+function prefsPreviewHtml() {
+  const mine = S.profile ? displayName(S.profile) : "You";
+  const other = S.profiles.find((p) => S.profile && p.id !== S.profile.id && p.status === "approved");
+  const otherName = other ? displayName(other) : "Teammate";
+  const d = new Date(); d.setHours(15, 42, 0, 0);
+  const t1 = d.toISOString(); d.setMinutes(44); const t2 = d.toISOString(); d.setMinutes(45); const t3 = d.toISOString();
+  const row = (isMine, name, url, iso, text, grouped) => `<div class="msg${grouped ? " grouped" : ""}${isMine ? " mine" : ""}">
+      <div class="msg-gutter">${grouped ? `<time class="msg-hovertime">${clockTime(iso)}</time>` : avatar(name, "", url)}</div>
+      <div class="msg-main">${grouped ? "" : `<div class="msg-head"><strong>${esc(isMine ? firstName(name) : firstName(name))}</strong><time>${clockTime(iso)}</time></div>`}<div class="msg-body">${esc(text)}</div>${grouped ? `<time class="msg-stamp">${clockTime(iso)}</time>` : ""}</div>
+    </div>`;
+  return row(false, otherName, other && other.avatar_url, t1, "Can someone check the intake wiring before practice?", false)
+    + row(true, mine, S.profile && S.profile.avatar_url, t2, "On it. I'll bring the spare motor too.", false)
+    + row(true, mine, S.profile && S.profile.avatar_url, t3, "Auton fix is pushed 👍", true);
+}
+function prefsBodyHtml() {
+  const P = prefs();
+  const an = accentName();
+  const osRm = osReducedMotion();
+  return `
+  <div class="prefs" data-prefs>
+    <p class="prefs-intro">Saved in this browser only. Changes apply right away.</p>
+    <section class="prefs-group" aria-labelledby="pg-msg">
+      <h4 id="pg-msg">${ICON.chat(14)} Messages</h4>
+      ${prefRow("Bubble colors", "", prefSeg("msgColor", [["mine-gray", `Mine gray, others ${an}`], ["mine-blue", `Mine ${an}, others gray`]], "Bubble colors"))}
+      ${prefRow("My messages side", "Everyone else's go on the other side", prefSeg("msgSide", [["left", "Left"], ["right", "Right"]], "My messages side"))}
+      <div class="prefs-preview chat-log" data-prefs-preview aria-hidden="true">${prefsPreviewHtml()}</div>
+      ${prefRow("Density", "", prefSeg("density", [["comfortable", "Comfortable"], ["compact", "Compact"]], "Density"))}
+      ${prefRow("Timestamps", "For follow-up messages in a row", prefSeg("timestamps", [["hover", "On hover"], ["always", "Always"]], "Timestamps"))}
+      ${prefRow("Show avatars", "", prefSwitch("avatars", "Show avatars"))}
+      ${prefRow("Enter to send", `<span data-enter-desc>${P.enterSend ? "Shift+Enter adds a new line" : `Off: ${isMac ? "⌘" : "Ctrl"}+Enter sends, Enter adds a new line`}</span>`, prefSwitch("enterSend", "Enter to send"))}
+    </section>
+    <section class="prefs-group" aria-labelledby="pg-look">
+      <h4 id="pg-look">${ICON.home(14)} Layout &amp; appearance</h4>
+      ${prefRow("Theme", "", prefSeg("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], "Theme"))}
+      ${prefRow("Text size", "", prefSeg("textSize", [["small", "Small"], ["default", "Default"], ["large", "Large"]], "Text size"))}
+      ${prefRow("Accent color", "", `<div class="pseg pswatches" role="radiogroup" aria-label="Accent color" data-pref="accent">${ACCENTS.map(([val, label, hex]) => `<button type="button" role="radio" data-val="${val}" class="${P.accent === val ? "on" : ""}" aria-checked="${P.accent === val}" title="${label}" aria-label="${label}"><span class="sw" style="background:${hex}"></span></button>`).join("")}</div>`)}
+      ${prefRow("Reduce motion", osRm ? "Already on in your device settings, so motion stays calm" : "Your device setting is always respected too", prefSwitch("reduceMotion", "Reduce motion"))}
+      ${prefRow("Play opening intro", "The “Welcome back” animation after sign-in", prefSwitch("intro", "Play opening intro"))}
+      ${prefRow("Start page", "Where Torque opens", prefSeg("startPage", [["home", "Home"], ["chat", "Chat"], ["vault", "Vault"], ["calc", "Calculator"]], "Start page"))}
+      ${prefRow("Collapsed sidebar", "Icons only, on wide screens", prefSwitch("sidebarCollapsed", "Collapsed sidebar"), ` data-desktop-only`)}
+      ${prefRow("Home: show Upcoming panel", "", prefSwitch("showUpcoming", "Show Upcoming panel"))}
+      ${prefRow("Time format", "", prefSeg("timeFormat", [["12h", "12-hour"], ["24h", "24-hour"]], "Time format"))}
+      ${prefRow("Calculator units", "", prefSeg("units", [["in", "in"], ["mm", "mm"]], "Calculator units"))}
+    </section>
+    <div class="prefs-foot">
+      <button type="button" class="btn btn-ghost" data-prefs-reset>Reset to defaults</button>
+      <button type="button" class="btn" data-close>Done</button>
+    </div>
+  </div>`;
+}
+function syncPrefsModal(changed = []) {
+  if (!prefsModal || !prefsModal.el.isConnected) { prefsModal = null; return; }
+  const m = prefsModal.el, P = prefs();
+  $$("[data-pref]", m).forEach((g) => $$("button[data-val]", g).forEach((b) => { const on = P[g.dataset.pref] === b.dataset.val; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); }));
+  $$("[data-pref-bool]", m).forEach((b) => { const on = !!P[b.dataset.prefBool]; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  if (changed.includes("accent")) {
+    const an = accentName();
+    const bc = $('[data-pref="msgColor"]', m);
+    if (bc) { $('[data-val="mine-gray"]', bc).textContent = `Mine gray, others ${an}`; $('[data-val="mine-blue"]', bc).textContent = `Mine ${an}, others gray`; }
+  }
+  const ed = $("[data-enter-desc]", m);
+  if (ed) ed.textContent = P.enterSend ? "Shift+Enter adds a new line" : `Off: ${isMac ? "⌘" : "Ctrl"}+Enter sends, Enter adds a new line`;
+  const pv = $("[data-prefs-preview]", m);
+  if (pv && changed.includes("timeFormat")) pv.innerHTML = prefsPreviewHtml();
+}
+function openPrefs() {
+  closeMenu();
+  if (prefsModal && prefsModal.el.isConnected) return;
+  openModal("Preferences", prefsBodyHtml(), (m) => {
+    m.classList.add("modal-prefs");
+    m.parentNode.classList.add("prefs-back");
+    prefsModal = { el: m };
+    m.addEventListener("click", (e) => {
+      const seg = e.target.closest("[data-pref] button[data-val]");
+      if (seg) return setPref(seg.closest("[data-pref]").dataset.pref, seg.dataset.val);
+      const sw = e.target.closest("[data-pref-bool]");
+      if (sw) return setPref(sw.dataset.prefBool, !prefs()[sw.dataset.prefBool]);
+      if (e.target.closest("[data-prefs-reset]")) { resetPrefs(); toast("Preferences reset to defaults"); }
+    });
+    // Arrow keys move between options in a segmented control.
+    m.addEventListener("keydown", (e) => {
+      const b = e.target.closest("[data-pref] button[data-val]");
+      if (!b || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const all = $$("button[data-val]", b.parentNode);
+      const n = all[(all.indexOf(b) + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+      e.preventDefault(); n.focus(); n.click();
+    });
+  });
+}
+onPrefsChange((changed) => {
+  if (changed.includes("theme")) syncThemeChrome();
+  if (changed.includes("timeFormat") && S.view === "chat") renderChatLog();
+  if (changed.includes("enterSend")) { const h = $("[data-cmp-hint]"); if (h) h.innerHTML = cmpHintHtml(); }
+  if (changed.includes("units") && S.calc && S.calc.setUnits) S.calc.setUnits(prefs().units);
+  if (changed.some((k) => k === "textSize" || k === "sidebarCollapsed" || k === "density")) {
+    requestAnimationFrame(() => {
+      $$(".tabs, [data-seg], [data-units]").forEach((el) => moveIndicator(el, el.matches("[data-seg], [data-units]") ? ".seg-ind" : ".tab-ind", false));
+      if (S.openTaskId) { const card = $(`.task[data-id="${CSS.escape(S.openTaskId)}"]`); if (card) placeSeg(card, false); }
+    });
+  }
+  syncPrefsModal(changed);
+});
 
 window.addEventListener("resize", () => {
   $$(".tabs, [data-seg], [data-units]").forEach((el) => moveIndicator(el, el.matches("[data-seg], [data-units]") ? ".seg-ind" : ".tab-ind", false));

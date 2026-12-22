@@ -1,4 +1,5 @@
 // Torque calculator: safe expression parser (no eval) + VEX robotics helpers.
+import { getPref, setPref } from "./prefs.js";
 
 /* ==========================================================
    Safe parser
@@ -119,9 +120,10 @@ export function distanceToDegrees(inches, diameterIn, ratio) {
    ========================================================== */
 export const MM_PER_IN = 25.4;
 const WHEELS_IN = [2.75, 3.25, 4];
-const UNITS_KEY = "torque-units";
-export function loadUnits() { try { return localStorage.getItem(UNITS_KEY) === "mm" ? "mm" : "in"; } catch (_) { return "in"; } }
-function saveUnits(u) { try { localStorage.setItem(UNITS_KEY, u); } catch (_) {} }
+// Stored in the preferences JSON (prefs.js), which also keeps the old "torque-units" key in sync.
+export function loadUnits() { return getPref("units") === "mm" ? "mm" : "in"; }
+const calmMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("reduce-motion");
+function saveUnits(u) { setPref("units", u === "mm" ? "mm" : "in"); }
 const toIn = (v, u) => (u === "mm" ? v / MM_PER_IN : v);
 // Round converted input values so they read cleanly but stay equivalent.
 const roundFor = (v, u) => { const k = u === "mm" ? 100 : 10000; return Math.round(v * k) / k; };
@@ -255,7 +257,7 @@ export function mountCalculator(root) {
       const show = p.dataset.pane === state.tab;
       p.hidden = !show;
       if (show && p.dataset.pane === "robotics") moveIndicator(unitsSeg, ".seg-ind", false);
-      if (show && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (show && !calmMotion()) {
         p.animate([{ opacity: 0, transform: `translateX(${state.tab === "robotics" ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(0.22,1,0.36,1)" });
       }
     });
@@ -298,7 +300,7 @@ export function mountCalculator(root) {
         state.justEvaluated = true;
         resEl.textContent = fmtNum(v);
         resEl.classList.remove("err");
-        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) resEl.animate([{ transform: "translateY(6px)", opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(0.22,1,0.36,1)" });
+        if (!calmMotion()) resEl.animate([{ transform: "translateY(6px)", opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(0.22,1,0.36,1)" });
         return;
       } catch (err) {
         resEl.textContent = err.message; resEl.classList.add("err");
@@ -409,7 +411,7 @@ export function mountCalculator(root) {
     unitsSeg.querySelectorAll("button").forEach((b) => { const on = b.dataset.unit === next; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
     moveIndicator(unitsSeg, ".seg-ind", true);
     compute();
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!calmMotion()) {
       root.querySelectorAll('[data-pane="robotics"] .result .v').forEach((v) => v.animate([{ opacity: 0.35, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(0.22,1,0.36,1)" }));
     }
   }

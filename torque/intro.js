@@ -8,7 +8,8 @@ const EASE_IN = "cubic-bezier(0.55, 0, 1, 0.45)";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-export const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The OS setting, or the "Reduce motion" preference (prefs.js puts .reduce-motion on <html>).
+export const prefersReducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("reduce-motion");
 
 // Orbit slots: offsets from the centre in px, plus a depth (1 = front, smaller = further back).
 function orbitSlots(n, vw, vh) {

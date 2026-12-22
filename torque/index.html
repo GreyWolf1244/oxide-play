@@ -12,12 +12,30 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script>
-    // Apply saved theme before paint to avoid a flash.
+    // Apply saved preferences before paint to avoid a flash (mirrors applyPrefs in js/prefs.js).
     (function () {
+      var h = document.documentElement, p = {};
+      try { p = JSON.parse(localStorage.getItem("torque-prefs") || "{}") || {}; } catch (e) {}
       try {
-        var t = localStorage.getItem("torque-theme");
-        if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.setAttribute("data-theme", t);
+        var lt = localStorage.getItem("torque-theme");
+        if (lt === "light" || lt === "dark") p.theme = lt;
+        var t = p.theme === "light" || p.theme === "dark" ? p.theme : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        h.setAttribute("data-theme", t);
+        var pick = function (v, list) { return list.indexOf(v) >= 0 ? v : list[0]; };
+        h.setAttribute("data-accent", pick(p.accent, ["blue", "teal", "violet", "orange", "green"]));
+        h.setAttribute("data-msg-side", pick(p.msgSide, ["left", "right"]));
+        h.setAttribute("data-msg-color", pick(p.msgColor, ["mine-gray", "mine-blue"]));
+        h.setAttribute("data-density", pick(p.density, ["comfortable", "compact"]));
+        h.setAttribute("data-msg-time", pick(p.timestamps, ["hover", "always"]));
+        h.setAttribute("data-avatars", p.avatars === false ? "off" : "on");
+        h.setAttribute("data-pref-sidebar", p.sidebarCollapsed === true ? "collapsed" : "full");
+        h.setAttribute("data-pref-upcoming", p.showUpcoming === false ? "off" : "on");
+        var ts = pick(p.textSize, ["default", "small", "large"]);
+        h.setAttribute("data-text-size", ts);
+        h.style.setProperty("--text-scale", ts === "small" ? "0.93" : ts === "large" ? "1.12" : "1");
+        if (p.reduceMotion === true) h.classList.add("reduce-motion");
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = t === "dark" ? "#0b0c0f" : "#f6f7f9";
       } catch (e) {}
     })();
   </script>
