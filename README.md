@@ -2,7 +2,9 @@
 
 A local-first engineering notebook for VEX team **56721K** (robot **Ridge**). Notebooks → sections → entries on real paper pages, rich engineering blocks, and a Print Studio with full control over what prints and how.
 
-**Live:** https://greywolf1244.github.io/graphite/
+**Live:** https://greywolf1244.github.io/oxide-play/graphite/
+
+Source is on branch `graphite-src` of GreyWolf1244/oxide-play; the built app is published into the `graphite/` folder of the `gh-pages` branch (alongside the other sites there).
 
 Everything is stored in the browser (IndexedDB) on the device you use. Use **Settings → Backup** to download a `.graphite` file (all notebooks, images, templates, presets) and **Import** to restore it.
 
@@ -20,7 +22,7 @@ npm install
 npm run dev      # local dev server
 npm run build    # type-check + production build into dist/
 ```
-Pushing to `main` runs `.github/workflows/deploy.yml`, which builds and publishes `dist/` to the `gh-pages` branch (GitHub Pages). The build uses a relative base (`./`) and hash routing, so it works under any subpath.
+Pushing to `graphite-src` runs `.github/workflows/deploy.yml`, which builds with base `/oxide-play/graphite/` and replaces only the `graphite/` folder on `gh-pages`. Hash routing, so no server rewrites are needed.
 
 ## Architecture
 - `src/db.ts`: Dexie schema (notebooks, sections, entries, snapshots, assets, heroes, templates, presets, kv).
