@@ -876,3 +876,33 @@ kbd { font-family: inherit; font-size: 10.5px; font-weight: 600; padding: 1px 5p
   .up-due { text-align: left; }
   .up-head { gap: 14px; padding: 12px; }
 }
+
+/* Chat sides (Dec 22 2026): own messages left in a neutral bubble, everyone else right in an accent-tinted bubble */
+.chat-log { --bub-mine: var(--surface-2); --bub-mine-bd: var(--border); --bub-other: color-mix(in srgb, var(--accent) 9%, var(--surface)); --bub-other-bd: color-mix(in srgb, var(--accent) 24%, var(--border)); }
+[data-theme="dark"] .chat-log { --bub-mine: #1c1f25; --bub-other: color-mix(in srgb, var(--accent) 15%, var(--surface)); --bub-other-bd: color-mix(in srgb, var(--accent) 32%, var(--border)); }
+.msg:hover, .msg.picking, .msg.pressed { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.msg-main { display: flex; flex-direction: column; align-items: flex-start; }
+.msg-main > * { max-width: 100%; }
+.msg-head { margin-bottom: 3px; padding: 0 4px; }
+.msg-body { max-width: min(80%, 620px); padding: 7px 12px; border-radius: 16px; background: var(--bub-mine); border: 1px solid var(--bub-mine-bd); text-align: left; }
+.msg:not(.grouped) .msg-body { border-top-left-radius: 5px; }
+.msg.grouped { padding-top: 2px; padding-bottom: 2px; }
+.msg-files { width: 460px; max-width: min(80%, 460px); }
+.msg-removed { background: transparent; border-style: dashed; }
+.msg-actions { right: 10px; left: auto; }
+/* others: mirrored onto the right */
+.msg:not(.mine) { grid-template-columns: minmax(0, 1fr) 40px; padding: 6px 8px 6px 10px; }
+.msg:not(.mine) .msg-gutter { grid-column: 2; grid-row: 1; }
+.msg:not(.mine) .msg-main { grid-column: 1; grid-row: 1; align-items: flex-end; }
+.msg:not(.mine) .msg-head { flex-direction: row-reverse; }
+.msg:not(.mine) .msg-body { background: var(--bub-other); border-color: var(--bub-other-bd); }
+.msg:not(.mine):not(.grouped) .msg-body { border-top-left-radius: 16px; border-top-right-radius: 5px; }
+.msg:not(.mine) .msg-removed { background: transparent; }
+.msg:not(.mine) .rx-row { justify-content: flex-end; }
+.msg:not(.mine) .rx-add { order: -1; }
+.msg:not(.mine) .msg-actions { left: 10px; right: auto; }
+@media (max-width: 860px) {
+  .msg:not(.mine) { grid-template-columns: minmax(0, 1fr) 34px; padding: 5px 6px; }
+  .msg-body { max-width: 80%; padding: 6px 11px; }
+  .msg-files { width: 80%; max-width: 80%; min-width: 0; }
+}
