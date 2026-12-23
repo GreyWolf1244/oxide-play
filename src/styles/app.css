@@ -305,3 +305,81 @@ label.chk { margin-top: 14px; color: var(--tx2); cursor: pointer }
   .print-sheet:last-child { break-after: auto; page-break-after: auto }
   .ppage { box-shadow: none !important }
 }
+
+/* ------- home: quick add ------- */
+.qadd { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; transition: border-color .15s }
+.qadd.over { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) }
+.qadd-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.qadd-mode button { white-space: nowrap }
+.qadd-to { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; justify-content: flex-end }
+.qadd-k { font-size: 12px; color: var(--dim) }
+.qadd-pw { position: relative; min-width: 0; display: flex }
+.qadd-target { display: inline-flex; align-items: center; gap: 7px; max-width: 360px; min-width: 0; padding: 4px 10px; border-radius: 8px; background: var(--field); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600 }
+.qadd-target:hover { border-color: #3a3f48 }
+.qadd-target i, .qadd-opt i { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px }
+.qadd-badge { font-size: 10.5px; font-weight: 600; color: var(--lav); background: #2b2647; padding: 1px 7px; border-radius: 10px; white-space: nowrap }
+.qadd-chg { font-size: 11.5px; font-weight: 500; color: var(--amber); white-space: nowrap }
+.qadd-div { max-width: 170px }
+.qadd-pop { position: absolute; top: calc(100% + 6px); right: 0; width: 340px; max-width: calc(100vw - 32px); z-index: 40; background: #17191d; border: 1px solid #2b2f37; border-radius: 12px; padding: 8px; box-shadow: 0 20px 50px rgba(0, 0, 0, .55); display: flex; flex-direction: column; gap: 4px }
+.qadd-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column }
+.qadd-opt { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; text-align: left; font-size: 12.5px; min-width: 0 }
+.qadd-opt:hover, .qadd-opt.on { background: #23262c }
+.qadd-opt.new { color: var(--amber); font-weight: 600; margin-top: 2px }
+.qadd-meta { margin-left: auto; white-space: nowrap; flex: 0 0 auto; padding-left: 8px }
+.qadd-ta { min-height: 64px; line-height: 1.5; resize: vertical; font-size: 13.5px }
+.qadd-img { display: flex; gap: 12px; align-items: stretch }
+.qadd-drop { flex: 1; min-height: 64px; border: 1.5px dashed #343944; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--tx2) }
+.qadd-drop:hover { border-color: var(--amber); color: #fff }
+.qadd-prev { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; background: #23262c; flex: 0 0 96px }
+.qadd-cap { flex: 1; display: flex; gap: 8px; align-items: center; min-width: 0 }
+.qadd-f { display: flex; align-items: center; gap: 10px }
+.ol-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: 0 }
+.ol.l0 { color: var(--tx); font-weight: 650; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; padding-top: 8px }
+.show-m { display: none }
+
+/* ------- phones ------- */
+@media (max-width: 760px) {
+  body { font-size: 14px }
+  .app { flex-direction: column; height: 100dvh }
+  .main { order: 1; flex: 1; min-height: 0 }
+  .side { order: 2; width: auto; flex: 0 0 58px; height: 58px; flex-direction: row; align-items: stretch; justify-content: space-around; padding: 0 4px calc(env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line2); gap: 0 }
+  .side .logo, .side .sh, .side .nblist, .side > div[style], .side .nav.dim, .side .nav:has(.soon) { display: none }
+  .side .nav { flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; font-size: 10px; border-radius: 10px; text-align: center; white-space: nowrap; overflow: hidden }
+  .side .nav i { font-size: 17px; width: auto; flex: 0 0 auto }
+  .side .nav.on { box-shadow: none; color: var(--amber); background: transparent }
+  .top { padding: 0 12px; gap: 8px; height: 52px; flex-basis: 52px }
+  .search { flex: 1 1 auto; min-width: 0 } .search .kbd { display: none }
+  .hide-m { display: none !important } .show-m { display: inline }
+  .home { padding: 12px 12px 24px; gap: 14px }
+  .hero { height: 260px; border-radius: 14px }
+  .hero-shade { background: linear-gradient(0deg, rgba(14, 15, 18, .88) 0%, rgba(14, 15, 18, .5) 55%, rgba(14, 15, 18, .1) 100%) }
+  .hero-body { left: 18px; right: 18px; bottom: 30px }
+  .hello { font-size: 34px !important }
+  .hero-stats { font-size: 12.5px }
+  .hero-btns { flex-wrap: wrap; gap: 8px; margin-top: 12px }
+  .hero-dots { right: 14px; bottom: 10px } .hero-note { display: none }
+  .qa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+  .qa-card { padding: 11px; gap: 10px } .qa-i { width: 32px; height: 32px; flex-basis: 32px }
+  .qadd { padding: 12px }
+  .qadd-h { flex-direction: column; align-items: stretch; gap: 10px }
+  .qadd-mode { display: flex } .qadd-mode button { flex: 1; padding: 6px 8px; font-size: 13px }
+  .qadd-to { justify-content: flex-start; flex-wrap: wrap; row-gap: 8px }
+  .qadd-pw { flex: 1 1 calc(100% - 40px) }
+  .qadd-target { max-width: none; width: 100%; padding: 7px 10px }
+  .qadd-target .ell { flex: 1; text-align: left }
+  .qadd-div { flex: 1; max-width: none; padding: 7px 9px; font-size: 13px }
+  .qadd-pop { left: 0; right: auto; width: 100% ; max-width: none }
+  .qadd-ta { font-size: 16px }
+  .qadd-img { flex-direction: column }
+  .qadd-cap .field { font-size: 16px }
+  .qadd-f .btn.p { height: 40px; padding: 0 18px; font-size: 14px; flex: 1; justify-content: center }
+  .qadd-hint { display: none }
+  .home-row { flex-direction: column; gap: 14px }
+  .jump, .cov { width: 100% }
+  .recent { grid-template-columns: 1fr 1fr; gap: 10px }
+  .cov-n { width: 120px; font-size: 12px }
+  .gx-toasts { bottom: 70px; width: calc(100vw - 24px) } .gx-toast { width: 100%; flex-wrap: wrap } .gx-toast-t { flex: 1; min-width: 0 }
+  .gx-modal { max-height: 86dvh } .gx-overlay { padding: 12px } .grid2 { grid-template-columns: 1fr } .tplgrid { grid-template-columns: 1fr 1fr }
+  .tree, .insp { display: none }
+  .page-pad { padding: 16px 14px 30px }
+}

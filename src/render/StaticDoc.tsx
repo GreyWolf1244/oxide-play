@@ -4,7 +4,7 @@
 import React, { type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/core'
 import { lowlight } from '../lib/highlight'
-import { MatrixView, TestLogView, FigureImage, MathRender, SignatureView } from '../blocks/views'
+import { MatrixView, TestLogView, FigureImage, MathRender, SignatureView, DivisionView } from '../blocks/views'
 
 export interface RenderCtx {
   imgMax?: number
@@ -49,6 +49,7 @@ function marks(text: ReactNode, ms: JSONContent['marks'], ctx: RenderCtx, key: s
       case 'textStyle': out = <span key={key + 't'} style={{ color: a.color || undefined }}>{out}</span>; break
       case 'highlight': out = <mark key={key + 'h'} style={{ backgroundColor: a.color || undefined }}>{out}</mark>; break
       case 'link': out = <a key={key + 'l'} href={a.href}>{out}</a>; break
+      case 'qtime': out = <span key={key + 'q'} className="gx-qtime">{out}</span>; break
       case 'comment': out = ctx.showComments ? <span key={key + 'k'} className="gx-cmt">{out}</span> : out; break
     }
   }
@@ -87,6 +88,7 @@ export function StaticNode({ node, ctx, k = 'n' }: { node: JSONContent; ctx: Ren
     case 'testLog': return <div className="gx-node"><TestLogView attrs={a as any} /></div>
     case 'mathBlock': return <div className="gx-node"><MathRender latex={a.latex} /></div>
     case 'signature': return <div className="gx-node"><SignatureView attrs={a as any} /></div>
+    case 'division': return <div className="gx-node gx-divnode"><DivisionView attrs={a as any} /></div>
     case 'figure': {
       const n = ctx.figNos?.get(node) || 0
       return (
@@ -112,6 +114,7 @@ export function docText(doc: JSONContent): string {
     if (n.type === 'testLog') out.push(a.title, a.metric, ...(a.series || []).map((s: any) => s.name))
     if (n.type === 'figure' && a.caption) out.push(a.caption)
     if (n.type === 'mathBlock') out.push(a.latex)
+    if (n.type === 'division' && a.name) out.push(a.name, '\n')
     n.content?.forEach(walk)
     if (['paragraph', 'heading', 'listItem', 'taskItem', 'codeBlock', 'tableCell', 'tableHeader'].includes(n.type || '')) out.push('\n')
   }

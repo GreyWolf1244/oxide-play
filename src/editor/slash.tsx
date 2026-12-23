@@ -17,7 +17,11 @@ export const SlashCommand = Extension.create({
       pluginKey: new PluginKey('gx-slash'),
       allowSpaces: false,
       startOfLine: false,
-      items: ({ query }) => BLOCKS.filter(b => (b.label + ' ' + b.keywords).toLowerCase().includes(query.toLowerCase())).slice(0, 12),
+      items: ({ query }) => {
+        const q = query.toLowerCase()
+        const rank = (b: typeof BLOCKS[number]) => (b.label.toLowerCase().startsWith(q) ? 0 : b.label.toLowerCase().includes(q) ? 1 : 2)
+        return BLOCKS.filter(b => (b.label + ' ' + b.keywords).toLowerCase().includes(q)).sort((a, b) => rank(a) - rank(b)).slice(0, 12)
+      },
       command: ({ editor, range, props }) => { editor.chain().focus().deleteRange(range).run(); (props as BlockDef).run(editor) },
       render: () => ({
         onStart: p => bus.emit('slash', { items: p.items, rect: p.clientRect?.() || null, command: p.command }),

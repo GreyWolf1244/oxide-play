@@ -3,6 +3,7 @@
    nodes.tsx and a view in views.tsx, and a case in render/StaticDoc.tsx. */
 import type { Editor } from '@tiptap/core'
 import { bus } from '../lib/bus'
+import { markDivisionInsert } from './nodes'
 
 export interface BlockDef { id: string; label: string; icon: string; hint: string; keywords: string; run: (e: Editor) => void }
 
@@ -13,6 +14,7 @@ export const BLOCKS: BlockDef[] = [
   { id: 'h1', label: 'Heading 1', icon: 'H1', hint: 'Big section heading', keywords: 'title heading', run: e => e.chain().focus().setNode('heading', { level: 1 }).run() },
   { id: 'h2', label: 'Heading 2', icon: 'H2', hint: 'Medium heading', keywords: 'subtitle heading', run: e => e.chain().focus().setNode('heading', { level: 2 }).run() },
   { id: 'h3', label: 'Heading 3', icon: 'H3', hint: 'Small heading', keywords: 'heading', run: e => e.chain().focus().setNode('heading', { level: 3 }).run() },
+  { id: 'division', label: 'Division', icon: '§', hint: 'Label a part of the page: Code, Drive…', keywords: 'division section part header label code program drive intake', run: e => { markDivisionInsert(); ins(e, { type: 'division', attrs: { name: '', color: '' } }) } },
   { id: 'bullet', label: 'Bulleted list', icon: '•', hint: 'Simple list', keywords: 'ul list bullet', run: e => e.chain().focus().toggleBulletList().run() },
   { id: 'number', label: 'Numbered list', icon: '1.', hint: 'Steps in order', keywords: 'ol ordered list number', run: e => e.chain().focus().toggleOrderedList().run() },
   { id: 'check', label: 'Checklist', icon: '☑', hint: 'To-dos with checkboxes', keywords: 'todo task check', run: e => e.chain().focus().toggleTaskList().run() },

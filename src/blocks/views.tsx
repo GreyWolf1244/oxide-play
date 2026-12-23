@@ -1,7 +1,7 @@
 /* Shared block views. Each view renders both inside the editor (editable) and in
    print / thumbnails (static). Adding a new block type = add a view here, a node in
    nodes.ts, and an entry in registry.ts (e.g. a future SVG vector canvas). */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import katex from 'katex'
 import { useAssetUrl } from '../lib/assets'
 
@@ -217,3 +217,45 @@ export function SignatureView({ attrs, editable, onChange }: { attrs: SignatureA
 }
 
 export function useToggle(v = false) { const [s, set] = useState(v); return [s, () => set(x => !x), set] as const }
+
+/* ---------------- Division (labeled section within a page) ---------------- */
+export const DIVISION_SUGGESTIONS = ['Code', 'Program', 'Drive', 'Intake', 'Build', 'Testing', 'Strategy', 'Notes']
+export const DIVISION_COLORS = ['#F2A65A', '#A99BFF', '#6FE0C2', '#7DB2FF', '#FF8FA6', '#E9D27A', '#C8CCD3']
+export interface DivisionAttrs { name: string; color: string }
+export function DivisionView({ attrs, editable, onChange, autoFocus }: { attrs: DivisionAttrs; editable?: boolean; onChange?: (a: Partial<DivisionAttrs>) => void; autoFocus?: boolean }) {
+  const [pick, setPick] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const inp = useRef<HTMLInputElement>(null)
+  // a freshly inserted division asks for its name (after the editor has taken focus back)
+  useEffect(() => { if (!autoFocus) return; const t = setTimeout(() => inp.current?.focus(), 80); return () => clearTimeout(t) }, [autoFocus])
+  const col = attrs.color || ''
+  return (
+    <div className="gx-division" style={{ ['--dc' as any]: col || '#b8b1a4' }}>
+      <div className="gx-div-row">
+        {editable ? (
+          <span className="gx-div-cw">
+            <button className={`gx-div-chip ${col ? '' : 'none'}`} title="Color" aria-label="Division color" onMouseDown={e => e.preventDefault()} onClick={() => setPick(p => !p)} />
+            {pick && (
+              <span className="gx-div-pop" onMouseLeave={() => setPick(false)}>
+                {DIVISION_COLORS.map(c => <button key={c} className={`swatch ${col === c ? 'on' : ''}`} style={{ background: c }} onMouseDown={e => e.preventDefault()} onClick={() => { onChange?.({ color: c }); setPick(false) }} />)}
+                <button className="gx-div-none" onMouseDown={e => e.preventDefault()} onClick={() => { onChange?.({ color: '' }); setPick(false) }}>None</button>
+              </span>
+            )}
+          </span>
+        ) : <span className={`gx-div-chip ${col ? '' : 'none'}`} />}
+        {editable ? (
+          <input ref={inp} className="gx-inl gx-div-name" value={attrs.name} placeholder="Division name"
+            onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}
+            onChange={e => onChange?.({ name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+        ) : <span className="gx-div-name">{attrs.name || 'Division'}</span>}
+      </div>
+      {editable && focus && (
+        <div className="gx-div-sugg">
+          {DIVISION_SUGGESTIONS.filter(s => s.toLowerCase() !== attrs.name.trim().toLowerCase()).map(s => (
+            <button key={s} onMouseDown={e => e.preventDefault()} onClick={() => onChange?.({ name: s })}>{s}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

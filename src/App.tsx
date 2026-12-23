@@ -7,7 +7,7 @@ import { bus } from './lib/bus'
 import { initials, STAGES, stageOf, fmtDate } from './lib/meta'
 import { BUILTIN_TEMPLATES } from './lib/templates'
 import { createEntry, createNotebook, openEntry, purgeDeleted } from './lib/actions'
-import { seedDemo } from './lib/seed'
+import { seedDemo, migrateSampleDivisions } from './lib/seed'
 import { DialogHost, Modal, StageTag, toast } from './components/ui'
 import { importBackup } from './lib/backup'
 import Home from './screens/Home'
@@ -93,18 +93,22 @@ function Onboarding() {
 }
 
 /* ---------------- New entry ---------------- */
-function NewEntryModal({ init, onClose }: { init: { templateId?: string; notebookId?: string; sectionId?: string }; onClose: () => void }) {
+function NewEntryModal({ init, onClose }: { init: { templateId?: string; notebookId?: string; sectionId?: string; stage?: StageId; title?: string; stay?: boolean }; onClose: () => void }) {
   const nbs = useLiveQuery(() => db.notebooks.orderBy('order').toArray(), []) || []
   const userTpls = useLiveQuery(() => db.templates.toArray(), []) || []
   const [nbId, setNb] = useState(init.notebookId || '')
   const secs = useLiveQuery(async () => (nbId ? await db.sections.where('notebookId').equals(nbId).sortBy('order') : []), [nbId]) || []
   const [secId, setSec] = useState(init.sectionId || '')
   const [tpl, setTpl] = useState(init.templateId || 'blank')
-  const [title, setTitle] = useState('')
-  const [stage, setStage] = useState<StageId>('identify')
+  const [title, setTitle] = useState(init.title || '')
+  const [stage, setStage] = useState<StageId>(init.stage || 'identify')
+  const firstTpl = useRef(true)
   useEffect(() => { if (!nbId && nbs.length) setNb(nbs[0].id) }, [nbs, nbId])
   useEffect(() => { if (secs.length && !secs.find(s => s.id === secId)) setSec(secs[secs.length - 1].id) }, [secs, secId])
   useEffect(() => {
+    // the stage passed in (e.g. from Home quick add: the last entry's stage) wins until a template is picked
+    if (firstTpl.current && init.stage) { firstTpl.current = false; return }
+    firstTpl.current = false
     const b = BUILTIN_TEMPLATES.find(t => t.id === tpl); const u = userTpls.find(t => t.id === tpl)
     const st = (b?.stage || u?.stage) as StageId; if (st) setStage(st)
   }, [tpl, userTpls])
@@ -114,10 +118,11 @@ function NewEntryModal({ init, onClose }: { init: { templateId?: string; noteboo
     const b = BUILTIN_TEMPLATES.find(t => t.id === tpl); const u = userTpls.find(t => t.id === tpl)
     const doc = b ? b.doc() : u ? JSON.parse(JSON.stringify(u.doc)) : undefined
     const e = await createEntry({ notebookId: nbId, sectionId: secId, title: title.trim() || (b && tpl !== 'blank' ? b.name : u ? u.name : 'Untitled entry'), stage, doc })
-    onClose(); openEntry(e.id)
+    onClose()
+    if (init.stay) bus.emit('entry-created', e.id); else openEntry(e.id)
   }
   return (
-    <Modal title="New entry" onClose={onClose} width={760} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" onClick={create} data-testid="create-entry">Create entry</button></>}>
+    <Modal title="New entry" onClose={onClose} width={760} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn p" onClick={create} data-testid="create-entry">{init.stay ? 'Create & use for quick add' : 'Create entry'}</button></>}>
       <div className="grid2">
         <div><label className="lbl">Title</label><input className="field" autoFocus placeholder="e.g. Intake v4: hood test" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && create()} /></div>
         <div><label className="lbl">Design stage</label><select className="field" value={stage} onChange={e => setStage(e.target.value as StageId)}>{STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
@@ -207,7 +212,7 @@ export default function App() {
   const [search, setSearch] = useState(false)
   const purged = useRef(false)
   const routeNb = useLiveQuery(async () => (route.parts[0] === 'e' && route.parts[1] ? (await db.entries.get(route.parts[1]))?.notebookId ?? '' : ''), [route.parts.join('/')])
-  useEffect(() => { if (!purged.current) { purged.current = true; purgeDeleted() } }, [])
+  useEffect(() => { if (!purged.current) { purged.current = true; purgeDeleted(); migrateSampleDivisions() } }, [])
   useEffect(() => bus.on('new-entry', (o: any) => setNewEntry(o || {})), [])
   useEffect(() => bus.on('search', () => setSearch(true)), [])
   useEffect(() => bus.on('new-notebook', async () => {

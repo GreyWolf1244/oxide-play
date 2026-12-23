@@ -49,6 +49,7 @@ export function Toolbar({ editor, onFind, onComment }: { editor: Editor; onFind:
       <B title="Numbered list" on={editor.isActive('orderedList')} onClick={() => c().toggleOrderedList().run()}>1.</B>
       <B title="Checklist" on={editor.isActive('taskList')} onClick={() => c().toggleTaskList().run()}>☑</B>
       <Sep />
+      <B title="Division: label a part of the page (Code, Drive…)" label="Division" testid="tb-division" onClick={() => run('division')}>§</B>
       <B title="Insert table" label="Table" on={editor.isActive('table')} onClick={() => run('table')}>⊞</B>
       <B title="Decision matrix" label="Matrix" testid="tb-matrix" onClick={() => run('matrix')}>▦</B>
       <B title="Test log (trials + chart)" testid="tb-testlog" onClick={() => run('testlog')}>⌁</B>

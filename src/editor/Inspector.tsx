@@ -8,11 +8,12 @@ import { STAGES, PAPERS, ago } from '../lib/meta'
 import { LANGS } from '../lib/highlight'
 import { Toggle, ask, confirmBox, toast } from '../components/ui'
 import { bus } from '../lib/bus'
+import { DIVISION_SUGGESTIONS, DIVISION_COLORS } from '../blocks/views'
 
 const LABELS: Record<string, string> = {
   paragraph: 'Paragraph', heading: 'Heading', bulletList: 'Bulleted list', orderedList: 'Numbered list', taskList: 'Checklist', table: 'Table', codeBlock: 'Code',
   blockquote: 'Quote', horizontalRule: 'Divider', decisionMatrix: 'Decision matrix', testLog: 'Test log', figure: 'Image', mathBlock: 'Math', callout: 'Callout',
-  columns: 'Two columns', signature: 'Signature lines', pageBreak: 'Page break',
+  columns: 'Two columns', signature: 'Signature lines', pageBreak: 'Page break', division: 'Division',
 }
 
 export function currentBlock(editor: Editor): { node: PMNode; pos: number } | null {
@@ -24,10 +25,11 @@ export function currentBlock(editor: Editor): { node: PMNode; pos: number } | nu
 }
 
 export function outlineOf(editor: Editor, entryNo: number) {
-  const out: { label: string; pos: number; level: number }[] = []
+  const out: { label: string; pos: number; level: number; color?: string }[] = []
   let fig = 0
   editor.state.doc.forEach((n, pos) => {
-    if (n.type.name === 'heading') out.push({ label: n.textContent || 'Heading', pos, level: n.attrs.level })
+    if (n.type.name === 'division') out.push({ label: n.attrs.name || 'Division', pos, level: 0, color: n.attrs.color || '#8B9099' })
+    else if (n.type.name === 'heading') out.push({ label: n.textContent || 'Heading', pos, level: n.attrs.level })
     else if (n.type.name === 'figure') out.push({ label: `Fig ${entryNo}.${++fig}${n.attrs.caption ? ' · ' + n.attrs.caption : ''}`, pos, level: 3 })
     else if (n.type.name === 'decisionMatrix') out.push({ label: n.attrs.title || 'Decision matrix', pos, level: 3 })
     else if (n.type.name === 'testLog') out.push({ label: n.attrs.title || 'Test log', pos, level: 3 })
@@ -77,7 +79,7 @@ function BlockTab({ editor, entryNo }: { editor: Editor; entryNo: number }) {
   const outlineEl = (
     <div className="isec outline"><div className="ilab">Outline</div>
       {outline.length === 0 && <div className="muted small">Headings, figures and blocks show up here.</div>}
-      {outline.map((o, i) => <button key={i} className={`ol l${o.level}`} onClick={() => jumpTo(editor, o.pos)}>{o.label}</button>)}
+      {outline.map((o, i) => <button key={i} className={`ol l${o.level}`} onClick={() => jumpTo(editor, o.pos)}>{o.level === 0 && <i className="ol-dot" style={{ background: o.color }} />}{o.label}</button>)}
     </div>
   )
   if (!cur) return <><div className="muted small">Click a block on the page to see its options.</div>{outlineEl}</>
@@ -116,6 +118,18 @@ function BlockTab({ editor, entryNo }: { editor: Editor; entryNo: number }) {
             <input className="field" value={node.attrs.caption} placeholder={`Fig ${entryNo}.${figNo} · auto-numbered`} onChange={e => set({ caption: e.target.value })} />
           </div>
           <button className="btn sm" onClick={() => bus.emit('replace-image', pos)}>Replace image…</button>
+        </>
+      )}
+      {name === 'division' && (
+        <>
+          <div className="isec"><div className="ilab">Name</div>
+            <input className="field" value={node.attrs.name} placeholder="e.g. Code" onChange={e => set({ name: e.target.value })} />
+            <div className="chips" style={{ marginTop: 8 }}>{DIVISION_SUGGESTIONS.map(n => <button key={n} className={`chip ${node.attrs.name === n ? 'on' : ''}`} onClick={() => set({ name: n })}>{n}</button>)}</div>
+          </div>
+          <div className="isec"><div className="ilab">Color</div>
+            <div className="chips">{DIVISION_COLORS.map(c => <button key={c} className={`swatch ${node.attrs.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => set({ color: c })} />)}<button className="chip" onClick={() => set({ color: '' })}>None</button></div>
+          </div>
+          <div className="muted small isec">Everything below this, up to the next division, belongs to it. Quick add on Home can drop notes and photos here.</div>
         </>
       )}
       {name === 'codeBlock' && <div className="isec"><div className="ilab">Language</div><select className="field" value={node.attrs.language || 'python'} onChange={e => set({ language: e.target.value })}>{LANGS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}</select></div>}

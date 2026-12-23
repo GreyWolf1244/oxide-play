@@ -18,12 +18,13 @@ export function Modal({ title, onClose, children, width = 520, footer }: { title
 type Req = { kind: 'ask' | 'confirm'; title: string; label?: string; value?: string; ok?: string; danger?: boolean; resolve: (v: any) => void }
 export const ask = (title: string, value = '', label = '', ok = 'Save') => new Promise<string | null>(resolve => bus.emit('dialog', { kind: 'ask', title, value, label, ok, resolve }))
 export const confirmBox = (title: string, label = '', ok = 'Delete', danger = true) => new Promise<boolean>(resolve => bus.emit('dialog', { kind: 'confirm', title, label, ok, danger, resolve }))
-export const toast = (text: string, action?: { label: string; run: () => void }) => bus.emit('toast', { text, action })
+type TAct = { label: string; run: () => void }
+export const toast = (text: string, action?: TAct | TAct[]) => bus.emit('toast', { text, actions: action ? (Array.isArray(action) ? action : [action]) : [] })
 
 export function DialogHost() {
   const [req, setReq] = useState<Req | null>(null)
   const [val, setVal] = useState('')
-  const [toasts, setToasts] = useState<{ id: number; text: string; action?: { label: string; run: () => void } }[]>([])
+  const [toasts, setToasts] = useState<{ id: number; text: string; actions: TAct[] }[]>([])
   const inp = useRef<HTMLInputElement>(null)
   useEffect(() => bus.on('dialog', (r: Req) => { setReq(r); setVal(r.value || '') }), [])
   useEffect(() => bus.on('toast', (t: any) => {
@@ -44,7 +45,7 @@ export function DialogHost() {
       )}
       <div className="gx-toasts">
         {toasts.map(t => (
-          <div key={t.id} className="gx-toast">{t.text}{t.action && <button onClick={() => { t.action!.run(); setToasts(x => x.filter(y => y.id !== t.id)) }}>{t.action.label}</button>}</div>
+          <div key={t.id} className="gx-toast" data-testid="toast"><span className="gx-toast-t">{t.text}</span>{t.actions.map(a => <button key={a.label} onClick={() => { a.run(); setToasts(x => x.filter(y => y.id !== t.id)) }}>{a.label}</button>)}</div>
         ))}
       </div>
     </>

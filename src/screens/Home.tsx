@@ -9,6 +9,7 @@ import { go } from '../lib/router'
 import { openEntry } from '../lib/actions'
 import { StageTag } from '../components/ui'
 import { PageThumb } from '../components/PageThumb'
+import { QuickAdd } from './QuickAdd'
 import h1 from '../assets/hero/hero1.webp'
 import h2 from '../assets/hero/hero2.webp'
 import h3 from '../assets/hero/hero3.webp'
@@ -84,8 +85,8 @@ export default function Home() {
   return (
     <>
       <Topbar>
-        <button className="btn" onClick={() => bus.emit('import')}>⇪ Import</button>
-        <button className="btn p" onClick={() => bus.emit('new-entry', {})}>＋ New entry</button>
+        <button className="btn hide-m" onClick={() => bus.emit('import')}>⇪ Import</button>
+        <button className="btn p" onClick={() => bus.emit('new-entry', {})}>＋ <span className="hide-m">New entry</span><span className="show-m">New</span></button>
       </Topbar>
       <div className="scroll">
         <div className="home">
@@ -108,6 +109,7 @@ export default function Home() {
               <button key={q.t} className="card qa-card" onClick={q.run}><div className="qa-i">{q.i}</div><div><div className="qa-t">{q.t}</div><div className="muted small">{q.s}</div></div></button>
             ))}
           </div>
+          <QuickAdd entries={entries} nbs={nbs} secs={secs} currentNbId={nb?.id} lastId={s?.lastEntryId} />
           <div className="home-row">
             <div className="jump">
               <div className="ch"><h3>Jump back in</h3><span className="sp" /><a href="#/pages">All pages →</a></div>

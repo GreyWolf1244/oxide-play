@@ -70,10 +70,7 @@ export async function seedDemo(team = '56721K', author = 'Daniel Drew') {
     [code('python', 'def intake_until_ring():\n    intake.spin(FWD, 100)\n    while not optical.is_near():\n        wait(10, MSEC)\n    intake.stop(HOLD)')]),
     testlog('Clean pickups per 10', 'Clean pickups', [['12 mm', [9, 9, 10, 8, 9]], ['8 mm', [7, 6, 8, 6, 7]], ['Flex', [5, 6, 4, 5, 6]]], 5),
     callout('result', p(['Result. ', 'bold'], '3 compression won, 9/10 clean pickups. Next: re-test after the new hood is printed.')), sig(author)))
-  add(sAuton, 'Auton route: 15s skills', '2026-12-17', author, 'build', ['autonomous', 'code'], doc(
-    p('Route for the 15-second autonomous: grab the alliance stake, score preload, sweep two rings.'),
-    code('python', 'def auton_15s():\n    drive.drive_for(FORWARD, 600, MM)\n    clamp.set(True)\n    intake_until_ring()\n    drive.turn_for(RIGHT, 90, DEGREES)\n    drive.drive_for(FORWARD, 900, MM)'),
-    tasks(['Tune the 90° turn', false], ['Add optical sensor check', true]), sig(author)))
+  add(sAuton, 'Auton route: 15s skills', '2026-12-17', author, 'build', ['autonomous', 'code'], autonDoc(author))
   add(sAuton, 'PID tuning notes', '2026-12-19', author, 'iterate', ['autonomous', 'pid'], doc(
     p('The drive overshoots by about 4 cm. We added a PID loop on the drive distance.'),
     math('u(t) = K_p e(t) + K_i \\int_0^t e(\\tau)\\,d\\tau + K_d \\frac{de(t)}{dt}'),
@@ -104,4 +101,38 @@ export async function removeDemo() {
     const assets = (await db.assets.toArray()).filter(a => a.demo)
     await db.assets.bulkDelete(assets.map(a => a.id))
   })
+}
+
+/* Sample entry with divisions (Program / Code / Drive), so Home → Quick add has parts of a page to target. */
+const AUTON_CODE = 'def auton_15s():\n    drive.drive_for(FORWARD, 600, MM)\n    clamp.set(True)\n    intake_until_ring()\n    drive.turn_for(RIGHT, 90, DEGREES)\n    drive.drive_for(FORWARD, 900, MM)'
+const division = (name: string, color: string): JSONContent => ({ type: 'division', attrs: { name, color } })
+export function autonDocV1(author: string) {
+  return doc(
+    p('Route for the 15-second autonomous: grab the alliance stake, score preload, sweep two rings.'),
+    code('python', AUTON_CODE),
+    tasks(['Tune the 90° turn', false], ['Add optical sensor check', true]), sig(author))
+}
+export function autonDoc(author: string) {
+  return doc(
+    p('Route for the 15-second autonomous: grab the alliance stake, score preload, sweep two rings.'),
+    division('Program', '#A99BFF'),
+    ol('Drive 600 mm to the alliance stake and clamp it', 'Run the intake until the optical sensor sees a ring', 'Turn 90° right and sweep 900 mm for two more rings'),
+    division('Code', '#6FE0C2'),
+    code('python', AUTON_CODE),
+    tasks(['Tune the 90° turn', false], ['Add optical sensor check', true]),
+    division('Drive', '#F2A65A'),
+    p('Starting tile: red left, front edge on the tape. The clamp needs a full stop before it fires.'),
+    sig(author))
+}
+/** One-time: give the existing sample auton entry its divisions, if it was never edited. */
+export async function migrateSampleDivisions() {
+  const KEY = 'mig-divisions-v1'
+  if ((await db.kv.get(KEY))?.value) return
+  const es = (await db.entries.toArray()).filter(e => e.demo && !e.deleted && e.title === 'Auton route: 15s skills')
+  for (const e of es) {
+    if (JSON.stringify(e.doc) !== JSON.stringify(autonDocV1(e.author))) continue
+    const d = autonDoc(e.author); const text = docText(d)
+    await db.entries.update(e.id, { doc: d, text, words: wordCount(text) })
+  }
+  await db.kv.put({ key: KEY, value: true })
 }

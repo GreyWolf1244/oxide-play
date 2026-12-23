@@ -17,7 +17,7 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { useEffect, useRef, useState } from 'react'
 import { lowlight } from '../lib/highlight'
 import { bus } from '../lib/bus'
-import { MatrixView, TestLogView, FigureImage, MathRender, SignatureView } from './views'
+import { MatrixView, TestLogView, FigureImage, MathRender, SignatureView, DivisionView } from './views'
 
 const json = (def: any) => ({
   default: def,
@@ -26,7 +26,7 @@ const json = (def: any) => ({
 })
 
 /* Print behaviour attributes on every top-level block. */
-export const PRINTABLE = ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'table', 'codeBlock', 'blockquote', 'horizontalRule', 'decisionMatrix', 'testLog', 'figure', 'mathBlock', 'callout', 'columns', 'signature']
+export const PRINTABLE = ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'table', 'codeBlock', 'blockquote', 'horizontalRule', 'decisionMatrix', 'testLog', 'figure', 'mathBlock', 'callout', 'columns', 'signature', 'division']
 export const PrintAttrs = Extension.create({
   name: 'printAttrs',
   addGlobalAttributes() {
@@ -176,6 +176,33 @@ export const Columns = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'columns', class: 'gx-columns' }), 0],
 })
 
+/* ---- Division: a labeled section header inside a page. Everything after it, up to
+   the next division, belongs to it (Home quick add targets these). ---- */
+export let lastDivisionInsert = 0
+export const markDivisionInsert = () => { lastDivisionInsert = Date.now() }
+function DivisionNV(p: NodeViewProps) {
+  const [fresh] = useState(() => !p.node.attrs.name && Date.now() - lastDivisionInsert < 1500)
+  return (
+    <Shell selected={p.selected} node={p.node} className="gx-divnode">
+      <DivisionView attrs={p.node.attrs as any} editable={p.editor.isEditable} autoFocus={fresh} onChange={a => p.updateAttributes(a)} />
+    </Shell>
+  )
+}
+export const Division = Node.create({
+  name: 'division', group: 'block', atom: true, draggable: true, selectable: true,
+  addAttributes() { return { name: { default: '' }, color: { default: '' } } },
+  parseHTML: () => [{ tag: 'div[data-type="division"]', getAttrs: el => ({ name: (el as HTMLElement).getAttribute('data-name') || '', color: (el as HTMLElement).getAttribute('data-color') || '' }) }],
+  renderHTML: ({ HTMLAttributes, node }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'division', 'data-name': node.attrs.name, 'data-color': node.attrs.color })],
+  addNodeView() { return ReactNodeViewRenderer(DivisionNV) },
+})
+
+/* ---- Quick-note time label (small, subtle) ---- */
+export const QTime = Mark.create({
+  name: 'qtime', inclusive: false,
+  parseHTML: () => [{ tag: 'span.gx-qtime' }],
+  renderHTML: () => ['span', { class: 'gx-qtime' }, 0],
+})
+
 /* ---- Comment mark ---- */
 export const CommentMark = Mark.create({
   name: 'comment', inclusive: false,
@@ -209,6 +236,6 @@ export function editorExtensions(placeholder = "Type '/' for blocks, or just sta
     Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: 'python' }),
     Placeholder.configure({ placeholder, includeChildren: false }),
-    DecisionMatrix, TestLog, Figure, MathBlock, Signature, Callout, PageBreak, Column, Columns, CommentMark, PrintAttrs, TrailingParagraph,
+    DecisionMatrix, TestLog, Figure, MathBlock, Signature, Callout, PageBreak, Column, Columns, Division, QTime, CommentMark, PrintAttrs, TrailingParagraph,
   ]
 }

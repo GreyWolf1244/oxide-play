@@ -24,7 +24,7 @@ export function paginateUnits(units: Unit[], m: Measured[], C: number) {
     if (node?.type === 'pageBreak') { force = true; continue }
     const top = m[i].top, bottom = m[i].bottom
     let check = bottom
-    if (node?.attrs?.keepWithNext && m[i + 1]) check = Math.max(bottom, m[i + 1].bottom)
+    if ((node?.attrs?.keepWithNext || node?.type === 'division') && m[i + 1]) check = Math.max(bottom, m[i + 1].bottom)
     const notFirst = cur.length > 0
     if (notFirst && (force || node?.attrs?.breakBefore || check - origin > C + 0.5)) { pages.push({ idx: cur, fit: 1 }); cur = []; origin = top }
     if (!cur.length) origin = top

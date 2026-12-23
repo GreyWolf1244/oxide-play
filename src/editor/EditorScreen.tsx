@@ -9,7 +9,8 @@ import { SearchHighlight, searchKey, findMatches } from './search'
 import { SlashCommand, SlashMenu } from './slash'
 import { Toolbar } from './Toolbar'
 import { Tree } from './Tree'
-import { Inspector } from './Inspector'
+import { Inspector, jumpTo } from './Inspector'
+import { takeJump } from '../lib/quickadd'
 import { AnnotateModal } from './Annotate'
 import { docText, wordCount } from '../render/StaticDoc'
 import { paperPx, stageOf, STAGES, fmtLong, ago, PAPERS, NOTEBOOK_COLORS } from '../lib/meta'
@@ -144,6 +145,19 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
   }, [entry.id, editor])
 
   useEffect(() => { if (editor) (editor.view.dom as HTMLElement).style.setProperty('--eno', `"${entryNo}"`) }, [editor, entryNo])
+  // "Open" from a Home quick-add toast: scroll to the block that was added
+  useEffect(() => {
+    if (!editor) return
+    const idx = takeJump(entry.id)
+    if (idx == null) return
+    const t = setTimeout(() => {
+      if (editor.isDestroyed) return
+      let pos = 0, i = 0
+      editor.state.doc.forEach((n, p) => { if (i++ === idx) pos = p })
+      try { jumpTo(editor, pos) } catch { /* ignore */ }
+    }, 400)
+    return () => clearTimeout(t)
+  }, [editor, entry.id])
   useEffect(() => { if (pages !== entry.pageCount) db.entries.update(entry.id, { pageCount: pages }) }, [pages])
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 5000); return () => clearInterval(t) }, [])
   useEffect(() => { (editor?.view as any)?.__gxRepaginate?.() }, [C, P, editor])

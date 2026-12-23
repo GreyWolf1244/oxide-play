@@ -140,3 +140,23 @@ label.pchip { cursor: pointer } label.pchip input { position: absolute; inset: 0
 .wm { position: absolute; inset: 0; display: grid; place-items: center; font-family: Inter; font-weight: 800; font-size: 110px; letter-spacing: 10px; color: rgba(181, 51, 79, .12); transform: rotate(-35deg); pointer-events: none }
 .sheet-n { position: relative; background: #fff }
 .ehead.print .pchip { font-size: 11.5px }
+
+/* division: labeled part of a page (Code, Drive, Program…) */
+.gx-divnode { margin: 4px 0 10px }
+.gx-division { position: relative; padding: 6px 0 5px; border-bottom: 1.5px solid color-mix(in srgb, var(--dc) 55%, #d6d0c4) }
+.gx-div-row { display: flex; align-items: center; gap: 9px }
+.gx-div-chip { width: 11px; height: 11px; border-radius: 3px; background: var(--dc); flex: 0 0 11px; padding: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12) }
+.gx-div-chip.none { background: transparent; box-shadow: inset 0 0 0 1.5px #b8b1a4 }
+button.gx-div-chip { cursor: pointer }
+.gx-div-name { font-family: Fraunces, Georgia, serif; font-size: 17px; font-weight: 600; letter-spacing: -.2px; color: #1d1f24; line-height: 1.3 }
+.gx-inl.gx-div-name { flex: 1 }
+.gx-inl.gx-div-name::placeholder { color: #b3ac9f }
+.gx-div-cw { position: relative; display: inline-flex }
+.gx-div-pop { position: absolute; top: 18px; left: -6px; z-index: 6; display: flex; gap: 6px; align-items: center; padding: 7px 8px; background: #fff; border: 1px solid #ddd6c9; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, .14) }
+.gx-div-pop .swatch { width: 16px; height: 16px; box-shadow: 0 0 0 1px #ddd6c9 } .gx-div-pop .swatch.on { border-color: #24262b }
+.gx-div-none { font-size: 11px; color: #7a7468; padding: 0 4px }
+.gx-div-sugg { position: absolute; top: 100%; left: 20px; z-index: 5; display: flex; gap: 5px; flex-wrap: wrap; padding-top: 6px }
+.gx-div-sugg button { font-size: 11px; padding: 2px 9px; border-radius: 12px; background: #ece6db; color: #55524a; border: 1px solid #ddd6c9 }
+.gx-div-sugg button:hover { background: #e2dbcd }
+/* quick-note time label */
+.paper-content .gx-qtime, .gx-qtime { font-family: JB, monospace; font-size: 10.5px; color: #9a9385; letter-spacing: .2px; font-weight: 500 }
