@@ -4,6 +4,9 @@ import { PluginKey } from '@tiptap/pm/state'
 import { useEffect, useState } from 'react'
 import { BLOCKS, type BlockDef } from '../blocks/registry'
 import { bus } from '../lib/bus'
+import { useBack } from '../lib/back'
+import { useIsPhone } from '../components/ui'
+import { useKeyboardInset } from '../lib/viewport'
 
 type SlashState = { items: BlockDef[]; rect: DOMRect | null; command: (b: BlockDef) => void } | null
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null
@@ -36,6 +39,9 @@ export const SlashCommand = Extension.create({
 export function SlashMenu() {
   const [st, setSt] = useState<SlashState>(null)
   const [idx, setIdx] = useState(0)
+  const phone = useIsPhone()
+  const kb = useKeyboardInset()
+  useBack(!!st?.items.length, () => setSt(null))
   useEffect(() => bus.on('slash', (s: SlashState) => { setSt(s); setIdx(0) }), [])
   useEffect(() => {
     keyHandler = (e: KeyboardEvent) => {
@@ -49,6 +55,21 @@ export function SlashMenu() {
     return () => { keyHandler = null }
   }, [st, idx])
   if (!st || !st.rect || !st.items.length) return null
+  if (phone) {
+    // phones: a bottom sheet above the keyboard; keep typing to filter, tap a block to insert it
+    return (
+      <div className="slash phone" style={{ bottom: kb }} data-testid="slash-menu">
+        <div className="slash-h">Insert a block · keep typing to filter</div>
+        <div className="slash-list">
+          {st.items.map((b, i) => (
+            <div key={b.id} className={`slash-row ${i === idx ? 'on' : ''}`} onMouseDown={e => { e.preventDefault(); st.command(b) }}>
+              <span className="slash-i">{b.icon}</span><div><div>{b.label}</div><div className="slash-s">{b.hint}</div></div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
   const top = Math.min(st.rect.bottom + 6, window.innerHeight - 340)
   return (
     <div className="slash" style={{ left: st.rect.left, top }} data-testid="slash-menu">

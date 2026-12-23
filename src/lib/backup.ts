@@ -1,5 +1,7 @@
 import { db } from '../db'
 import { blobToDataURL, dataURLToBlob } from './assets'
+import { saveTextFile } from './native'
+import { confirmBox } from '../components/ui'
 
 /** One-file backup: every table, images embedded as data URLs. */
 export async function exportBackup() {
@@ -12,19 +14,18 @@ export async function exportBackup() {
     assets: await Promise.all(assets.map(async a => ({ ...a, blob: await blobToDataURL(a.blob) }))),
     heroes: await Promise.all(heroes.map(async h => ({ ...h, blob: await blobToDataURL(h.blob) }))),
   }
-  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
   const d = new Date()
-  a.download = `graphite-backup-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.graphite`
-  document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  const name = `graphite-backup-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.graphite`
+  // web: a download; Android app: Download/Graphite/ (or the share sheet)
+  return { name, ...(await saveTextFile(name, JSON.stringify(data))) }
 }
 
+/** Returns false when the user said no. */
 export async function importBackup(file: File) {
-  const data = JSON.parse(await file.text())
-  if (data.format !== 'graphite-backup') throw new Error('Not a Graphite backup file')
-  if (!confirm('Importing replaces everything currently saved in Graphite on this device. Continue?')) return
+  let data: any
+  try { data = JSON.parse(await file.text()) } catch { throw new Error('Not a Graphite backup file') }
+  if (data?.format !== 'graphite-backup') throw new Error('Not a Graphite backup file')
+  if (!(await confirmBox('Import this backup?', 'Importing replaces everything currently saved in Graphite on this device.', 'Import and replace'))) return false
   const assets = await Promise.all((data.assets || []).map(async (a: any) => ({ ...a, blob: await dataURLToBlob(a.blob) })))
   const heroes = await Promise.all((data.heroes || []).map(async (h: any) => ({ ...h, blob: await dataURLToBlob(h.blob) })))
   await db.transaction('rw', [db.notebooks, db.sections, db.entries, db.snapshots, db.templates, db.presets, db.kv, db.assets, db.heroes], async () => {
@@ -34,4 +35,5 @@ export async function importBackup(file: File) {
     await db.kv.bulkPut(data.kv || []); await db.assets.bulkPut(assets); await db.heroes.bulkPut(heroes)
   })
   if (!(await db.kv.get('onboarded'))) await db.kv.put({ key: 'onboarded', value: true })
+  return true
 }

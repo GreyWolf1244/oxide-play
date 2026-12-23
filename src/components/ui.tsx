@@ -1,7 +1,32 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { bus } from '../lib/bus'
+import { useBack } from '../lib/back'
+
+/** True on phone-width screens (the layout switches at 760px). */
+export function useIsPhone() {
+  const q = '(max-width: 760px)'
+  const [m, setM] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches)
+  useEffect(() => { const mq = matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [])
+  return m
+}
+
+/** Bottom sheet (phones) for menus, inspectors and settings. side='left' makes it a drawer. Back button / Escape / backdrop close it. */
+export function Sheet({ title, onClose, children, side = 'bottom', className = '', testid, actions }: { title?: ReactNode; onClose: () => void; children: ReactNode; side?: 'bottom' | 'left'; className?: string; testid?: string; actions?: ReactNode }) {
+  useBack(true, onClose)
+  useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [onClose])
+  return (
+    <div className={`gx-sheet-bg ${side}`} onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div className={`gx-sheet ${side} ${className}`} role="dialog" data-testid={testid}>
+        {side === 'bottom' && <div className="gx-grab" onClick={onClose} />}
+        {title && <div className="gx-sheet-h"><h3>{title}</h3>{actions}<button className="ib" onClick={onClose} aria-label="Close">✕</button></div>}
+        <div className="gx-sheet-b">{children}</div>
+      </div>
+    </div>
+  )
+}
 
 export function Modal({ title, onClose, children, width = 520, footer }: { title?: ReactNode; onClose: () => void; children: ReactNode; width?: number; footer?: ReactNode }) {
+  useBack(true, onClose)
   useEffect(() => { const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f) }, [onClose])
   return (
     <div className="gx-overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
@@ -30,7 +55,7 @@ export function DialogHost() {
   useEffect(() => bus.on('toast', (t: any) => {
     const id = Date.now() + Math.random()
     setToasts(x => [...x, { id, ...t }])
-    setTimeout(() => setToasts(x => x.filter(y => y.id !== id)), t.action ? 7000 : 3200)
+    setTimeout(() => setToasts(x => x.filter(y => y.id !== id)), t.actions?.length ? 7000 : 3200)
   }), [])
   useEffect(() => { if (req?.kind === 'ask') setTimeout(() => inp.current?.select(), 30) }, [req])
   const done = (v: any) => { req?.resolve(v); setReq(null) }

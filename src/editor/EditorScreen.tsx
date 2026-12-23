@@ -17,7 +17,9 @@ import { paperPx, stageOf, STAGES, fmtLong, ago, PAPERS, NOTEBOOK_COLORS } from 
 import { saveImage } from '../lib/assets'
 import { bus } from '../lib/bus'
 import { go } from '../lib/router'
-import { ask, toast, Modal } from '../components/ui'
+import { ask, toast, Modal, Sheet, useIsPhone } from '../components/ui'
+import { pickImage } from '../lib/native'
+import { useBack } from '../lib/back'
 import { deleteNotebook } from '../lib/actions'
 
 const GAP = 28, MT = 92, MB = 72, MX = 72
@@ -44,7 +46,12 @@ export default function EditorScreen({ notebookId, entryId }: { notebookId?: str
   if (entryId && entry === undefined) return <><Topbar /><div className="empty">Loading…</div></>
   if (entryId && (!entry || entry.deleted)) return <><Topbar /><div className="empty"><h2>This entry is gone</h2><p className="muted">It may have been deleted.</p><button className="btn" onClick={() => go('')}>Back home</button></div></>
   if (!nb) return <><Topbar /><div className="empty">Loading…</div></>
+  return <NotebookView nb={nb} entry={entry ?? null} nbSettings={nbSettings} setNbSettings={setNbSettings} />
+}
 
+function NotebookView({ nb, entry, nbSettings, setNbSettings }: { nb: Notebook; entry: Entry | null; nbSettings: boolean; setNbSettings: (v: boolean) => void }) {
+  const phone = useIsPhone()
+  const [tree, setTree] = useState(false)
   return (
     <>
       {entry ? <EntryWorkspace key={entry.id} entry={entry} nb={nb} /> : (
@@ -52,8 +59,9 @@ export default function EditorScreen({ notebookId, entryId }: { notebookId?: str
           <Topbar />
           <div className="edrow">
             <Tree nb={nb} />
-            <div className="empty"><h2>{nb.name}</h2><p className="muted">No entries yet. Add a section in the tree, then start your first entry.</p><button className="btn p" onClick={() => bus.emit('new-entry', { notebookId: nb.id })}>＋ New entry</button></div>
+            <div className="empty"><h2>{nb.name}</h2><p className="muted">No entries yet. Add a section in the {phone ? 'sections list' : 'tree'}, then start your first entry.</p><button className="btn p" onClick={() => bus.emit('new-entry', { notebookId: nb.id })}>＋ New entry</button>{phone && <button className="btn" onClick={() => setTree(true)}>☰ Sections</button>}</div>
           </div>
+          {tree && <Sheet side="left" title="Sections" onClose={() => setTree(false)}><Tree nb={nb} /></Sheet>}
         </>
       )}
       {nbSettings && <NotebookSettings nb={nb} onClose={() => setNbSettings(false)} />}
@@ -97,6 +105,8 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
   const lastSnap = useRef(0)
   const entryRef = useRef(entry); entryRef.current = entry
   const insertRef = useRef<(f: Blob) => void>(() => {})
+  const phone = useIsPhone()
+  const [sheet, setSheet] = useState<'' | 'tree' | 'insp' | 'menu'>('')
 
   const save = useCallback(async (ed: Editor) => {
     pending.current = false
@@ -169,20 +179,15 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
     editor.chain().focus().insertContent([{ type: 'figure', attrs: { assetId: a.id, w: a.w, h: a.h, width: inCol ? 100 : 70, caption: '', shapes: [], crop: null } }, { type: 'paragraph' }]).run()
   }
   insertRef.current = insertImageFile
-  useEffect(() => bus.on('insert-image', () => {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'
-    inp.onchange = () => { const f = inp.files?.[0]; if (f) insertImageFile(f) }
-    inp.click()
+  // image blocks: file picker on the web; in the Android app, "Take photo" or "From gallery"
+  useEffect(() => bus.on('insert-image', async () => {
+    const f = await pickImage(); if (f) insertImageFile(f)
   }), [editor])
-  useEffect(() => bus.on('replace-image', (pos: number) => {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'
-    inp.onchange = async () => {
-      const f = inp.files?.[0]; if (!f || !editor) return
-      const a = await saveImage(f, f.name)
-      const node = editor.state.doc.nodeAt(pos)
-      if (node?.type.name === 'figure') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, assetId: a.id, w: a.w, h: a.h, shapes: [], crop: null }))
-    }
-    inp.click()
+  useEffect(() => bus.on('replace-image', async (pos: number) => {
+    const f = await pickImage(); if (!f || !editor) return
+    const a = await saveImage(f, f.name)
+    const node = editor.state.doc.nodeAt(pos)
+    if (node?.type.name === 'figure') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, assetId: a.id, w: a.w, h: a.h, shapes: [], crop: null }))
   }), [editor])
   useEffect(() => bus.on('annotate', (pos: number, tool?: string) => setAnnot({ pos, tool: tool || 'circle' })), [])
   useEffect(() => {
@@ -212,22 +217,44 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
 
   return (
     <>
-      <Topbar>
-        <span className="muted small" data-testid="saved">{pending.current ? 'Saving…' : `Saved · ${ago(savedAt)}`}</span>
-        <button className="btn" onClick={() => go(`print?nb=${nb.id}&e=${entry.id}`)}>⎙ Print this</button>
-        <button className="btn" onClick={() => go('print?nb=' + nb.id)}>Print notebook</button>
-      </Topbar>
+      {phone ? (
+        <Topbar lead={<button className="ib lg" aria-label="Sections and entries" data-testid="open-tree" onClick={() => setSheet('tree')}>☰</button>}>
+          <span className={`savedot ${pending.current ? 'busy' : ''}`} data-testid="saved" title={pending.current ? 'Saving…' : `Saved · ${ago(savedAt)}`} />
+          <button className="ib lg" aria-label="Page details" data-testid="open-insp" onClick={() => setSheet('insp')}>ⓘ</button>
+          <button className="ib lg" aria-label="More" data-testid="open-menu" onClick={() => setSheet('menu')}>⋯</button>
+        </Topbar>
+      ) : (
+        <Topbar>
+          <span className="muted small" data-testid="saved">{pending.current ? 'Saving…' : `Saved · ${ago(savedAt)}`}</span>
+          <button className="btn" onClick={() => go(`print?nb=${nb.id}&e=${entry.id}`)}>⎙ Print this</button>
+          <button className="btn" onClick={() => go('print?nb=' + nb.id)}>Print notebook</button>
+        </Topbar>
+      )}
       <div className="edrow">
-        <Tree nb={nb} activeId={entry.id} />
+        {!phone && <Tree nb={nb} activeId={entry.id} />}
         <div className="edcenter">
-          {editor && <Toolbar editor={editor} onFind={() => setFindOpen(true)} onComment={addComment} />}
+          {editor && <Toolbar editor={editor} phone={phone} onFind={() => setFindOpen(true)} onComment={addComment} />}
           {findOpen && editor && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
           <Canvas W={W} H={H} P={P} pages={pages} geom={geom} editor={editor}
             header={i => ({ left: `${nb.team} · ${nb.robot || nb.name.split('·')[0].trim()} · ${section?.name || ''}`, right: `Entry ${entryNo} · Page ${firstPage + i}` })}
-            head={<EntryHead entry={entry} />} />
+            head={<EntryHead entry={entry} />} phone={phone} />
         </div>
-        {editor && <Inspector editor={editor} entry={entry} nb={nb} entryNo={entryNo} pages={pages} onRestore={restore} />}
+        {editor && !phone && <Inspector editor={editor} entry={entry} nb={nb} entryNo={entryNo} pages={pages} onRestore={restore} />}
       </div>
+      {phone && sheet === 'tree' && <Sheet side="left" title="Sections & entries" onClose={() => setSheet('')} testid="tree-sheet"><Tree nb={nb} activeId={entry.id} /></Sheet>}
+      {phone && sheet === 'insp' && editor && <Sheet title="Page details" onClose={() => setSheet('')} testid="insp-sheet" className="tall"><Inspector editor={editor} entry={entry} nb={nb} entryNo={entryNo} pages={pages} onRestore={restore} /></Sheet>}
+      {phone && sheet === 'menu' && (
+        <Sheet title={entry.title || 'Entry'} onClose={() => setSheet('')} testid="entry-menu">
+          <div className="menu-list">
+            <button onClick={() => { setSheet(''); go(`print?nb=${nb.id}&e=${entry.id}`) }}><i>⎙</i>Print / PDF this entry</button>
+            <button onClick={() => { setSheet(''); go('print?nb=' + nb.id) }}><i>▤</i>Print the notebook</button>
+            <button onClick={() => { setSheet(''); setFindOpen(true) }}><i>⌕</i>Find &amp; replace</button>
+            <button onClick={() => { setSheet(''); bus.emit('search') }}><i>⌕</i>Search everything</button>
+            <button onClick={() => { setSheet(''); bus.emit('nb-settings', nb.id) }}><i>⚙</i>Notebook settings</button>
+            <div className="muted small" style={{ padding: '8px 12px' }}>{pending.current ? 'Saving…' : `Saved · ${ago(savedAt)}`} · {pages} {pages === 1 ? 'page' : 'pages'}</div>
+          </div>
+        </Sheet>
+      )}
       <SlashMenu />
       {annot && annotNode?.type.name === 'figure' && editor && (
         <AnnotateModal attrs={annotNode.attrs as any} initialTool={annot.tool} onClose={() => setAnnot(null)}
@@ -257,7 +284,7 @@ function EntryHead({ entry }: { entry: Entry }) {
   )
 }
 
-function Canvas({ W, H, P, pages, geom, editor, header, head }: { W: number; H: number; P: number; pages: number; geom: React.MutableRefObject<PageGeom>; editor: Editor | null; header: (i: number) => { left: string; right: string }; head: React.ReactNode }) {
+function Canvas({ W, H, P, pages, geom, editor, header, head, phone }: { W: number; H: number; P: number; pages: number; geom: React.MutableRefObject<PageGeom>; editor: Editor | null; header: (i: number) => { left: string; right: string }; head: React.ReactNode; phone?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
   const [avail, setAvail] = useState(800)
@@ -274,16 +301,33 @@ function Canvas({ W, H, P, pages, geom, editor, header, head }: { W: number; H: 
     })
     ro.observe(el); return () => ro.disconnect()
   }, [editor])
-  const z = zoom === 'fit' ? Math.min(1.1, Math.max(0.4, (avail - 64) / W)) : zoom
+  // fit: the whole paper width on screen (phones: edge to edge with a small gutter)
+  const z = zoom === 'fit' ? (phone ? Math.min(1, Math.max(0.3, (avail - 16) / W)) : Math.min(1.1, Math.max(0.4, (avail - 64) / W))) : zoom
+  // two-finger pinch on the canvas changes the zoom (phones / touch screens)
+  const pinch = useRef<{ d: number; z: number } | null>(null)
+  const zRef = useRef(z); zRef.current = z
+  useEffect(() => {
+    const el = wrap.current; if (!el) return
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+    const start = (e: TouchEvent) => { if (e.touches.length === 2) pinch.current = { d: dist(e.touches), z: zRef.current } }
+    const move = (e: TouchEvent) => {
+      if (!pinch.current || e.touches.length !== 2) return
+      e.preventDefault()
+      setZoom(Math.round(Math.min(2, Math.max(0.3, pinch.current.z * dist(e.touches) / pinch.current.d)) * 100) / 100)
+    }
+    const end = (e: TouchEvent) => { if (e.touches.length < 2) pinch.current = null }
+    el.addEventListener('touchstart', start, { passive: true }); el.addEventListener('touchmove', move, { passive: false }); el.addEventListener('touchend', end)
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end) }
+  }, [])
   const stackH = pages * P - (P - H)
   return (
     <div className="canvas-wrap">
     <div className="zoomctl">
-        <button onClick={() => setZoom(Math.max(0.4, Math.round((z - 0.1) * 10) / 10))}>−</button>
+        <button onClick={() => setZoom(Math.max(0.3, Math.round((z - 0.1) * 10) / 10))}>−</button>
         <button onClick={() => setZoom('fit')} className={zoom === 'fit' ? 'on' : ''}>{Math.round(z * 100)}%</button>
         <button onClick={() => setZoom(Math.min(2, Math.round((z + 0.1) * 10) / 10))}>＋</button>
       </div>
-    <div className="canvas" ref={wrap}>
+    <div className={`canvas ${phone ? 'phone' : ''}`} ref={wrap} data-testid="canvas" data-zoom={z.toFixed(3)}>
       <div className="zoomwrap" style={{ width: W * z, height: stackH * z }}>
         <div className="stack" style={{ width: W, height: stackH, transform: `scale(${z})` }}>
           {Array.from({ length: pages }).map((_, i) => {
@@ -306,6 +350,7 @@ function Canvas({ W, H, P, pages, geom, editor, header, head }: { W: number; H: 
 }
 
 function FindBar({ editor, onClose }: { editor: Editor; onClose: () => void }) {
+  useBack(true, onClose)
   const [q, setQ] = useState('')
   const [r, setR] = useState('')
   const [cur, setCur] = useState(0)

@@ -5,7 +5,9 @@ import { db, uid, type Entry, type Notebook, type Section } from '../db'
 import { Topbar } from '../App'
 import { PAPERS, paperPx, STAGES, stageOf } from '../lib/meta'
 import { useHeroImages } from '../screens/Home'
-import { Toggle, ask, toast, confirmBox } from '../components/ui'
+import { Toggle, ask, toast, confirmBox, useIsPhone } from '../components/ui'
+import { useBack } from '../lib/back'
+import { isNative, printDocument } from '../lib/native'
 import { BUILTIN_PRESETS, DEFAULT_SETTINGS, TOKENS, type PrintScope, type PrintSettings, type HF } from './settings'
 import { buildDocument, unitsFor, type Measured, type OutPage } from './layout'
 import { PrintPage, UnitView, geoOf, type Geo } from './PrintPage'
@@ -122,6 +124,10 @@ export default function PrintStudio({ notebookId, entryId }: { notebookId?: stri
   const [zoom, setZoom] = useState(26)
   const [sel, setSel] = useState(-1)
   const [printing, setPrinting] = useState(false)
+  const phone = useIsPhone()
+  const [psOpen, setPsOpen] = useState(false)   // phones: the settings panel is a bottom sheet
+  useBack(phone && psOpen, () => setPsOpen(false))
+  useEffect(() => { if (phone) setZoom(Math.max(15, Math.min(40, Math.floor((window.innerWidth - 44) / 2 / W * 100)))) }, [phone, W])
   const pages = built?.pages || []
   const sg = sheetGeom(s, W, H)
   const sheetsN = Math.ceil(pages.length / s.perSheet)
@@ -136,8 +142,9 @@ export default function PrintStudio({ notebookId, entryId }: { notebookId?: stri
     await document.fonts?.ready
     const imgs = Array.from(document.querySelectorAll('#print-root image')) as SVGImageElement[]
     await Promise.race([Promise.all(imgs.map(i => new Promise(r => { i.addEventListener('load', r, { once: true }); setTimeout(r, 1500) }))), new Promise(r => setTimeout(r, 1600))])
-    if (pdf) toast('In the print dialog, choose “Save as PDF” as the destination.')
-    window.print()
+    if (pdf) toast(isNative ? 'Pick “Save as PDF” as the printer, then tap the PDF button.' : 'In the print dialog, choose “Save as PDF” as the destination.')
+    // web: the browser's print dialog; Android app: Android's print dialog (prints #print-root, Save as PDF included)
+    try { await printDocument(document.title, s.paper, sg.SW > sg.SH) } catch (e: any) { toast('Couldn’t open printing: ' + e.message) }
     document.title = oldTitle
     setPrinting(false)
   }
@@ -204,9 +211,11 @@ export default function PrintStudio({ notebookId, entryId }: { notebookId?: stri
   const selP = pages[sel]
   return (
     <>
-      <Topbar><span className="muted small">Printing: {nb.name}</span></Topbar>
+      <Topbar><span className="muted small hide-m">Printing: {nb.name}</span></Topbar>
       <div className="ps">
-        <div className="ps-left">
+        {phone && psOpen && <div className="ps-scrim" onClick={() => setPsOpen(false)} />}
+        <div className={`ps-left ${psOpen ? 'open' : ''}`} data-testid="print-settings">
+          {phone && <div className="ps-lh"><div className="gx-grab" onClick={() => setPsOpen(false)} /><div className="ps-lh-r"><b>Print settings</b><span className="sp" /><button className="btn sm" onClick={savePreset}>Save preset</button><button className="btn p sm" onClick={() => setPsOpen(false)} data-testid="print-settings-done">Done</button></div></div>}
           <Sec title="Preset">
             <div className="chips">
               {presets.map(p => (
@@ -309,19 +318,20 @@ export default function PrintStudio({ notebookId, entryId }: { notebookId?: stri
         </div>
         <div className="ps-right">
           <div className="pv-top">
-            <span className="pv-title">Live preview</span><span className="muted small">· updates as you change anything</span>
+            {phone && <button className="btn sm" onClick={() => setPsOpen(true)} data-testid="open-print-settings">⚙ Settings</button>}
+            {!phone && <span className="pv-title">Live preview</span>}<span className="muted small hide-m">· updates as you change anything</span>
             <span className="sp" />
             <span className="seg sm">{(['grid', 'spreads', 'sheets'] as const).map(v => <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>)}</span>
-            <label className="muted small zoom">Zoom {zoom}% <input type="range" min={15} max={80} value={zoom} onChange={e => setZoom(Number(e.target.value))} /></label>
+            <label className="muted small zoom"><span className="hide-m">Zoom </span>{zoom}% <input type="range" min={15} max={80} value={zoom} onChange={e => setZoom(Number(e.target.value))} /></label>
           </div>
           <div className="pv" data-testid="print-preview">{previewBody}</div>
           <div className="ps-bar">
             <div>
-              <div className="ps-count" data-testid="print-count">{pages.length} pages · {physical} {physical === 1 ? 'sheet' : 'sheets'}{s.twoSided ? ', two-sided' : ''}</div>
-              <div className="muted small">{PAPERS[s.paper].label.split(' ')[0]} · {s.color === 'gray' ? 'grayscale' : 'color'}{s.perSheet > 1 ? ` · ${s.perSheet} per sheet` : ''}{selP ? ` · ${labelOf(selP)} selected` : ' · drag sections and entries on the left to reorder'}</div>
+              <div className="ps-count" data-testid="print-count">{pages.length} {pages.length === 1 ? 'page' : 'pages'} · {physical} {physical === 1 ? 'sheet' : 'sheets'}{s.twoSided ? ', two-sided' : ''}</div>
+              <div className="muted small">{PAPERS[s.paper].label.split(' ')[0]} · {s.color === 'gray' ? 'grayscale' : 'color'}{s.perSheet > 1 ? ` · ${s.perSheet} per sheet` : ''}{selP ? ` · ${labelOf(selP)} selected` : phone ? ' · Settings picks what prints' : ' · drag sections and entries on the left to reorder'}</div>
             </div>
             <span className="sp" />
-            <button className="btn" onClick={savePreset}>Save as preset</button>
+            <button className="btn hide-m" onClick={savePreset}>Save as preset</button>
             <button className="btn" onClick={() => doPrint(true)}>⬇ Export PDF</button>
             <button className="btn p" onClick={() => doPrint(false)}>⎙ Print…</button>
           </div>

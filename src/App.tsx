@@ -10,6 +10,8 @@ import { createEntry, createNotebook, openEntry, purgeDeleted } from './lib/acti
 import { seedDemo, migrateSampleDivisions } from './lib/seed'
 import { DialogHost, Modal, StageTag, toast } from './components/ui'
 import { importBackup } from './lib/backup'
+import { pickBackupFile } from './lib/native'
+import { useBack } from './lib/back'
 import Home from './screens/Home'
 import EditorScreen from './editor/EditorScreen'
 import { NotebooksScreen, AllPagesScreen, TemplatesScreen, DesignScreen } from './screens/Lists'
@@ -46,10 +48,11 @@ function Sidebar({ active, activeNb }: { active: string; activeNb?: string }) {
   )
 }
 
-export function Topbar({ children }: { children?: ReactNode }) {
+export function Topbar({ children, lead }: { children?: ReactNode; lead?: ReactNode }) {
   const s = useSettings()
   return (
     <div className="top">
+      {lead}
       <button className="search" onClick={() => bus.emit('search')}><span>⌕</span> Search pages, blocks, tags<span className="kbd">Ctrl K</span></button>
       <div className="sp" />
       {children}
@@ -145,6 +148,7 @@ function NewEntryModal({ init, onClose }: { init: { templateId?: string; noteboo
 
 /* ---------------- Search palette ---------------- */
 function SearchPalette({ onClose }: { onClose: () => void }) {
+  useBack(true, onClose)
   const [q, setQ] = useState('')
   const [idx, setIdx] = useState(0)
   const entries = useLiveQuery(() => db.entries.toArray(), []) || []
@@ -220,10 +224,9 @@ export default function App() {
     const name = await ask('New notebook', '', 'Give it a name, e.g. “Ridge · 2027–28”.', 'Create')
     if (name?.trim()) { const nb = await createNotebook(name.trim(), settings?.team || ''); go('nb/' + nb.id) }
   }), [settings?.team])
-  useEffect(() => bus.on('import', () => {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.graphite,application/json'
-    inp.onchange = async () => { const f = inp.files?.[0]; if (f) { try { await importBackup(f); toast('Backup imported'); go('') } catch (err: any) { toast('Import failed: ' + err.message) } } }
-    inp.click()
+  useEffect(() => bus.on('import', async () => {
+    const f = await pickBackupFile(); if (!f) return
+    try { if (await importBackup(f)) { toast('Backup imported'); go('') } } catch (err: any) { toast('Import failed: ' + err.message) }
   }), [])
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(s => !s) } }

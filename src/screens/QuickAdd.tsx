@@ -7,6 +7,8 @@ import { bus } from '../lib/bus'
 import { openEntry } from '../lib/actions'
 import { todayISO, fmtDate } from '../lib/meta'
 import { toast } from '../components/ui'
+import { isNative, pickImage } from '../lib/native'
+import { useBack } from '../lib/back'
 import { END, divisionsOf, imageNode, noteNodes, pickTarget, quickAdd, rememberedDivision, setJump } from '../lib/quickadd'
 
 export function QuickAdd({ entries, nbs, secs, currentNbId, lastId }: { entries: Entry[]; nbs: Notebook[]; secs: Section[]; currentNbId?: string; lastId?: string }) {
@@ -100,6 +102,7 @@ export function QuickAdd({ entries, nbs, secs, currentNbId, lastId }: { entries:
               {target && <span className="qadd-badge">{isToday ? 'today' : picked ? 'picked' : 'last used'}</span>}
               <span className="qadd-chg">change</span>
             </button>
+            {pickOpen && <PickBack close={() => setPickOpen(false)} />}
             {pickOpen && (
               <div className="qadd-pop" data-testid="qa-pop">
                 <input className="field" autoFocus placeholder="Find an entry…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Escape' && setPickOpen(false)} />
@@ -139,8 +142,8 @@ export function QuickAdd({ entries, nbs, secs, currentNbId, lastId }: { entries:
               </div>
             </>
           ) : (
-            <button className="qadd-drop" onClick={() => fileInp.current?.click()} data-testid="qa-drop">
-              <b>Choose a photo</b><span className="muted small">or drop / paste one here</span>
+            <button className="qadd-drop" onClick={async () => { if (isNative) takeFile(await pickImage()); else fileInp.current?.click() }} data-testid="qa-drop">
+              <b>{isNative ? 'Take or choose a photo' : 'Choose a photo'}</b><span className="muted small">{isNative ? 'camera or gallery' : 'or drop / paste one here'}</span>
             </button>
           )}
           <input ref={fileInp} type="file" accept="image/*" hidden data-testid="qa-file" onChange={e => { takeFile(e.target.files?.[0]); e.target.value = '' }} />
@@ -154,3 +157,5 @@ export function QuickAdd({ entries, nbs, secs, currentNbId, lastId }: { entries:
     </div>
   )
 }
+
+function PickBack({ close }: { close: () => void }) { useBack(true, close); return null }
