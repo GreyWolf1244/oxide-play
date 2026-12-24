@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { db, uid, type Asset } from '../db'
+import { bus } from './bus'
+
+/** Set by the cloud module: downloads a synced image this device doesn't have yet. */
+let remoteFetch: ((id: string) => Promise<boolean>) | null = null
+export const setRemoteFetch = (f: typeof remoteFetch) => { remoteFetch = f }
 
 const cache = new Map<string, Promise<string>>()
 
@@ -19,8 +24,9 @@ export function assetUrl(id: string, max = 0): Promise<string> {
   let p = cache.get(key)
   if (!p) {
     p = (async () => {
-      const a = await db.assets.get(id)
-      if (!a) return ''
+      let a = await db.assets.get(id)
+      if (!a && remoteFetch && (await remoteFetch(id).catch(() => false))) a = await db.assets.get(id)
+      if (!a) { cache.delete(key); return '' }
       const blob = max ? await downscale(a.blob, max) : a.blob
       return URL.createObjectURL(blob)
     })()
@@ -35,7 +41,8 @@ export function useAssetUrl(id: string | undefined | null, max = 0) {
     let live = true
     if (!id) { setUrl(''); return }
     assetUrl(id, max).then(u => live && setUrl(u))
-    return () => { live = false }
+    const off = bus.on('asset-ready', (a: string) => { if (a === id) assetUrl(id, max).then(u => live && setUrl(u)) })
+    return () => { live = false; off() }
   }, [id, max])
   return url
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import { Topbar } from '../App'
+import { Topbar, useVisibleNotebooks } from '../App'
+import { useCloud, teamName } from '../lib/cloud'
 import { STAGES, stageOf, fmtDate, ago } from '../lib/meta'
 import { BUILTIN_TEMPLATES } from '../lib/templates'
 import { bus } from '../lib/bus'
@@ -11,7 +12,8 @@ import { StageTag, confirmBox } from '../components/ui'
 import { PageThumb } from '../components/PageThumb'
 
 export function NotebooksScreen() {
-  const nbs = useLiveQuery(() => db.notebooks.orderBy('order').toArray(), []) || []
+  const nbs = useVisibleNotebooks()
+  const signed = !!useCloud().user
   const entries = useLiveQuery(() => db.entries.toArray().then(e => e.filter(x => !x.deleted)), []) || []
   const secs = useLiveQuery(() => db.sections.toArray(), []) || []
   return (
@@ -31,7 +33,7 @@ export function NotebooksScreen() {
                   <div className="nbc-t">{nb.name}</div>
                   <div className="muted small">{nb.team}{nb.robot ? ` · ${nb.robot}` : ''}</div>
                   <div className="nbc-s">{secs.filter(s => s.notebookId === nb.id).length} sections · {es.length} entries · {pages} pages</div>
-                  <div className="muted small">Edited {ago(last)}</div>
+                  <div className="muted small">Edited {ago(last)}{signed ? ` · ${nb.scope !== 'cloud' ? 'this device only' : nb.teamId ? teamName(nb.teamId) : 'personal'}` : ''}</div>
                 </div>
               </button>
             )

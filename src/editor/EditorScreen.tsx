@@ -17,10 +17,11 @@ import { paperPx, stageOf, STAGES, fmtLong, ago, PAPERS, NOTEBOOK_COLORS } from 
 import { saveImage } from '../lib/assets'
 import { bus } from '../lib/bus'
 import { go } from '../lib/router'
-import { ask, toast, Modal, Sheet, useIsPhone } from '../components/ui'
+import { ask, toast, Modal, Sheet, useIsPhone, confirmBox } from '../components/ui'
 import { pickImage } from '../lib/native'
 import { useBack } from '../lib/back'
 import { deleteNotebook } from '../lib/actions'
+import { useCloud, canEdit, moveNotebook, setEditing, teamName } from '../lib/cloud'
 
 const GAP = 28, MT = 92, MB = 72, MX = 72
 
@@ -69,10 +70,41 @@ function NotebookView({ nb, entry, nbSettings, setNbSettings }: { nb: Notebook; 
   )
 }
 
+function StoredIn({ nb }: { nb: Notebook }) {
+  const c = useCloud()
+  if (!c.user) return null
+  const cur = nb.scope !== 'cloud' ? 'local' : nb.teamId || 'personal'
+  const writable = c.teams.filter(t => t.role !== 'viewer')
+  const opts: { v: string; l: string }[] = []
+  if (cur === 'local') opts.push({ v: 'local', l: 'This device only (not synced)' })
+  if (cur === 'local' || cur === 'personal') opts.push({ v: 'personal', l: 'My account (personal, synced)' })
+  for (const t of writable) opts.push({ v: t.id, l: `Team: ${t.name}${t.number ? ' · ' + t.number : ''}` })
+  if (cur !== 'local' && cur !== 'personal' && !opts.find(o => o.v === cur)) opts.push({ v: cur, l: `Team: ${teamName(cur)}` })
+  const move = async (v: string) => {
+    if (v === cur || v === 'local') return
+    const label = v === 'personal' ? 'your account' : teamName(v)
+    if (v !== 'personal' && !(await confirmBox(`Move “${nb.name}” to ${label}?`, 'Everyone on that team will be able to see and edit it.', 'Move', false))) return
+    await moveNotebook(nb.id, v)
+    toast(`“${nb.name}” now syncs to ${label}`)
+  }
+  return (
+    <>
+      <label className="lbl">Stored in</label>
+      <select className="field" value={cur} onChange={e => move(e.target.value)} disabled={cur !== 'local' && cur !== 'personal' && !canEdit(nb)} data-testid="nb-stored">
+        {opts.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+      </select>
+      <p className="muted small" style={{ marginTop: 6 }}>{cur === 'local' ? 'Only on this device. Move it to your account to sync it, or to a team to share it.' : cur === 'personal' ? 'Synced to your account on every device you sign in on. Only you can see it.' : 'Shared with the team: every member can open it, and members can edit it.'}</p>
+    </>
+  )
+}
+
 function NotebookSettings({ nb, onClose }: { nb: Notebook; onClose: () => void }) {
   const upd = (c: Partial<Notebook>) => db.notebooks.update(nb.id, c)
+  const ro = !canEdit(nb)
   return (
-    <Modal title="Notebook settings" onClose={onClose} width={480} footer={<><button className="btn danger" style={{ marginRight: 'auto' }} onClick={() => { onClose(); deleteNotebook(nb); go('') }}>Delete notebook</button><button className="btn p" onClick={onClose}>Done</button></>}>
+    <Modal title="Notebook settings" onClose={onClose} width={480} footer={<>{!ro && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={async () => { if (nb.scope === 'cloud' && nb.teamId && !(await confirmBox(`Delete “${nb.name}” for the whole team?`, 'Everyone on the team loses it.', 'Delete'))) return; onClose(); deleteNotebook(nb); go('') }}>Delete notebook</button>}<button className="btn p" onClick={onClose}>Done</button></>}>
+      <StoredIn nb={nb} />
+      <fieldset disabled={ro} className="plain-fs">
       <label className="lbl">Name</label><input className="field" value={nb.name} onChange={e => upd({ name: e.target.value })} />
       <div className="grid2">
         <div><label className="lbl">Team number</label><input className="field" value={nb.team} onChange={e => upd({ team: e.target.value })} /></div>
@@ -82,6 +114,7 @@ function NotebookSettings({ nb, onClose }: { nb: Notebook; onClose: () => void }
       </div>
       <label className="lbl">Color</label>
       <div className="chips">{NOTEBOOK_COLORS.map(c => <button key={c} className={`swatch lg ${nb.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => upd({ color: c })} />)}</div>
+      </fieldset>
     </Modal>
   )
 }
@@ -107,6 +140,10 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
   const insertRef = useRef<(f: Blob) => void>(() => {})
   const phone = useIsPhone()
   const [sheet, setSheet] = useState<'' | 'tree' | 'insp' | 'menu'>('')
+  const cloudState = useCloud()
+  const readOnly = !canEdit(nb)
+  const shared = nb.scope === 'cloud' && !!nb.teamId
+  const others = (shared && cloudState.presence[entry.id]) || []
 
   const save = useCallback(async (ed: Editor) => {
     pending.current = false
@@ -155,6 +192,26 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
   }, [entry.id, editor])
 
   useEffect(() => { if (editor) (editor.view.dom as HTMLElement).style.setProperty('--eno', `"${entryNo}"`) }, [editor, entryNo])
+  useEffect(() => { if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly) }, [editor, readOnly])
+  // teammates see "X is editing" on this entry
+  useEffect(() => { if (!shared) return; setEditing(entry.id); return () => setEditing(null) }, [entry.id, shared])
+  // someone else's edit arrived through sync
+  useEffect(() => bus.on('remote-entry', async (id: string) => {
+    if (id !== entry.id || !editor || editor.isDestroyed) return
+    const fresh = await db.entries.get(id); if (!fresh || fresh.deleted) return
+    if (JSON.stringify(editor.getJSON()) === JSON.stringify(fresh.doc)) return
+    if (pending.current) {
+      // still typing: keep what's on screen (it saves over theirs) and keep their version in History
+      await db.snapshots.put({ id: uid(), entryId: id, at: Date.now(), title: fresh.title, doc: fresh.doc, reason: 'A teammate’s version (you kept typing)' })
+      toast('A teammate changed this page while you were typing. Their version is in History.')
+      return
+    }
+    const { from, to } = editor.state.selection
+    editor.commands.setContent(fresh.doc, false)
+    const max = editor.state.doc.content.size
+    try { editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) }) } catch { /* ignore */ }
+    setSavedAt(fresh.updatedAt)
+  }), [editor, entry.id])
   // "Open" from a Home quick-add toast: scroll to the block that was added
   useEffect(() => {
     if (!editor) return
@@ -219,12 +276,15 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
     <>
       {phone ? (
         <Topbar lead={<button className="ib lg" aria-label="Sections and entries" data-testid="open-tree" onClick={() => setSheet('tree')}>☰</button>}>
+          {others.length > 0 && <Presence list={others} />}
           <span className={`savedot ${pending.current ? 'busy' : ''}`} data-testid="saved" title={pending.current ? 'Saving…' : `Saved · ${ago(savedAt)}`} />
           <button className="ib lg" aria-label="Page details" data-testid="open-insp" onClick={() => setSheet('insp')}>ⓘ</button>
           <button className="ib lg" aria-label="More" data-testid="open-menu" onClick={() => setSheet('menu')}>⋯</button>
         </Topbar>
       ) : (
         <Topbar>
+          {readOnly && <span className="ro-pill" data-testid="view-only">View only</span>}
+          {others.length > 0 && <Presence list={others} />}
           <span className="muted small" data-testid="saved">{pending.current ? 'Saving…' : `Saved · ${ago(savedAt)}`}</span>
           <button className="btn" onClick={() => go(`print?nb=${nb.id}&e=${entry.id}`)}>⎙ Print this</button>
           <button className="btn" onClick={() => go('print?nb=' + nb.id)}>Print notebook</button>
@@ -237,7 +297,7 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
           {findOpen && editor && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
           <Canvas W={W} H={H} P={P} pages={pages} geom={geom} editor={editor}
             header={i => ({ left: `${nb.team} · ${nb.robot || nb.name.split('·')[0].trim()} · ${section?.name || ''}`, right: `Entry ${entryNo} · Page ${firstPage + i}` })}
-            head={<EntryHead entry={entry} />} phone={phone} />
+            head={<EntryHead entry={entry} readOnly={readOnly} />} phone={phone} />
         </div>
         {editor && !phone && <Inspector editor={editor} entry={entry} nb={nb} entryNo={entryNo} pages={pages} onRestore={restore} />}
       </div>
@@ -264,13 +324,23 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
   )
 }
 
-function EntryHead({ entry }: { entry: Entry }) {
+function Presence({ list }: { list: { uid: string; name: string }[] }) {
+  const names = list.map(p => p.name.split(' ')[0] || 'Someone')
+  return (
+    <span className="presence" data-testid="presence" title={names.join(', ') + ' editing'}>
+      {list.slice(0, 3).map(p => <span key={p.uid} className="pres-av">{(p.name || '?')[0].toUpperCase()}</span>)}
+      <span className="pres-t">{names.length === 1 ? `${names[0]} is editing` : `${names.length} editing`}</span>
+    </span>
+  )
+}
+
+function EntryHead({ entry, readOnly }: { entry: Entry; readOnly?: boolean }) {
   const st = stageOf(entry.stage)
   const ta = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => { const t = ta.current; if (t) { t.style.height = '0px'; t.style.height = t.scrollHeight + 'px' } }, [entry.title])
-  const upd = (c: Partial<Entry>) => db.entries.update(entry.id, { ...c, updatedAt: Date.now() })
+  const upd = (c: Partial<Entry>) => { if (!readOnly) db.entries.update(entry.id, { ...c, updatedAt: Date.now() }) }
   return (
-    <div className="ehead">
+    <div className={`ehead ${readOnly ? 'ro' : ''}`}>
       <div className="echips">
         <select className="pchip stage" style={{ background: st.paperBg, color: st.paperFg }} value={entry.stage} onChange={e => upd({ stage: e.target.value as any })} title="Design stage">
           {STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
@@ -279,7 +349,7 @@ function EntryHead({ entry }: { entry: Entry }) {
         <span className="pchip">{entry.author}</span>
         {entry.tags.map(t => <span key={t} className="pchip tagc">#{t}</span>)}
       </div>
-      <textarea ref={ta} className="etitle" rows={1} value={entry.title} placeholder="Entry title" onChange={e => upd({ title: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
+      <textarea ref={ta} className="etitle" rows={1} readOnly={readOnly} value={entry.title} placeholder="Entry title" onChange={e => upd({ title: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />
     </div>
   )
 }

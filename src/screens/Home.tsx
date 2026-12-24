@@ -11,6 +11,7 @@ import { StageTag } from '../components/ui'
 import { PageThumb } from '../components/PageThumb'
 import { QuickAdd } from './QuickAdd'
 import { UplinkBanner } from './Updates'
+import { InviteBanner } from './Account'
 import h1 from '../assets/hero/hero1.webp'
 import h2 from '../assets/hero/hero2.webp'
 import h3 from '../assets/hero/hero3.webp'
@@ -92,6 +93,7 @@ export default function Home() {
       <div className="scroll">
         <div className="home">
           <UplinkBanner />
+          <InviteBanner />
           <Hero>
             <div className="hero-date">{dateLine} · {greeting(now)}</div>
             <h1 className="hello">Hello, {s?.name || 'Daniel'}</h1>

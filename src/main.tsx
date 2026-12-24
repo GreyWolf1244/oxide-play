@@ -5,7 +5,9 @@ import './styles/app.css'
 import './styles/paper.css'
 import App from './App'
 import { initNative } from './lib/native'
+import { initCloud } from './lib/cloud'
 
 initNative()
+initCloud()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)

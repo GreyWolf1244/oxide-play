@@ -13,9 +13,13 @@ import { pickImages, isNative } from '../lib/native'
 import { UpdatesCard } from './Updates'
 import { useRoute } from '../lib/router'
 import { useRef } from 'react'
+import { useCloud, setName as setAccountName, setPassword, signOut, syncNow } from '../lib/cloud'
+import { go } from '../lib/router'
+import { ago } from '../lib/meta'
 
 export default function SettingsScreen() {
   const s = useSettings()
+  const cloudUser = useCloud().user
   const heroes = useHeroImages() || []
   const hasDemo = useLiveQuery(() => db.notebooks.toArray().then(n => n.some(x => x.demo)), [])
   const [name, setName] = useState('')
@@ -47,10 +51,11 @@ export default function SettingsScreen() {
       <div className="scroll"><div className="page-pad settings">
         <h2 className="h2">Settings</h2>
         <UpdatesAnchor />
+        <AccountCard />
         <section className="card set">
           <h3>You</h3>
           <div className="grid2">
-            <div><label className="lbl">Name on the home screen</label><input className="field" value={name} onChange={e => setName(e.target.value)} onBlur={() => name.trim() && saveSetting('name', name.trim())} /></div>
+            <div><label className="lbl">{cloudUser ? 'Your name (on your account)' : 'Name on the home screen'}</label><input className="field" value={name} onChange={e => setName(e.target.value)} onBlur={() => { if (!name.trim() || name.trim() === s.name) return; if (cloudUser) setAccountName(name).then(() => toast('Name updated')).catch((e: any) => toast(e.message)); else saveSetting('name', name.trim()) }} data-testid="set-name" /></div>
             <div><label className="lbl">Team number</label><input className="field" value={team} onChange={e => setTeam(e.target.value)} onBlur={() => saveSetting('team', team.trim())} /></div>
           </div>
         </section>
@@ -85,7 +90,7 @@ export default function SettingsScreen() {
           <p className="muted small">Erase everything Graphite saved in this browser. Download a backup first.</p>
           <button className="btn danger" onClick={async () => { if (await confirmBox('Erase everything?', 'All notebooks, images and settings on this device will be deleted. This cannot be undone.', 'Erase everything')) { await db.delete(); localStorage.clear(); location.hash = ''; location.reload() } }}>Erase all data</button>
         </section>
-        <p className="muted small">Graphite {__APP_VERSION__}{isNative ? ' for Android' : ''} · data stays on this device</p>
+        <p className="muted small">Graphite {__APP_VERSION__}{isNative ? ' for Android' : ''} · {cloudUser ? 'synced notebooks are saved on this device and in your account' : 'data stays on this device'}</p>
       </div></div>
     </>
   )
@@ -98,4 +103,46 @@ function UpdatesAnchor() {
   useEffect(() => { if (r.query.get('updates')) setTimeout(() => el.current?.scrollIntoView({ block: 'start' }), 50) }, [r.query.get('updates')])
   if (!isNative) return null
   return <div ref={el}><UpdatesCard /></div>
+}
+
+function AccountCard() {
+  const c = useCloud()
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  if (!c.user) return (
+    <section className="card set acct" data-testid="account-card">
+      <h3>Account</h3>
+      <p className="muted small">You’re using Graphite without an account, so notebooks stay on this device. Sign in or create an account to sync across devices and share notebooks with your team.</p>
+      <button className="btn p" onClick={() => saveSetting('localMode', false)} data-testid="go-signin">Sign in or create an account</button>
+    </section>
+  )
+  const changePw = async () => {
+    if (pw.length < 8) return toast('Use at least 8 characters.')
+    if (pw !== pw2) return toast('The two passwords don’t match.')
+    setBusy(true)
+    try { await setPassword(pw); setPw(''); setPw2(''); setOpen(false); toast('Password changed') } catch (e: any) { toast(e.message) } finally { setBusy(false) }
+  }
+  const out = async () => {
+    if (!(await confirmBox('Sign out?', 'Synced and team notebooks are removed from this device (they stay in your account). Notebooks kept on this device only stay here.', 'Sign out', false))) return
+    const unsent = await signOut()
+    if (unsent) toast(`Signed out. ${unsent} change${unsent > 1 ? 's' : ''} couldn’t sync (offline).`)
+    go('')
+  }
+  const team = c.teams.find(t => t.id === c.activeTeam)
+  return (
+    <section className="card set acct" data-testid="account-card">
+      <div className="row-h"><h3>Account</h3><span className="sp" /><button className="btn sm" onClick={out} data-testid="sign-out">Sign out</button></div>
+      <div className="acct-row"><div className="av">{(c.profile?.name || '?')[0].toUpperCase()}</div><div><b>{c.profile?.name}</b><div className="muted small" data-testid="account-email">{c.profile?.email || c.user.email}</div></div></div>
+      <p className="muted small">{team ? <>Team: <a className="linkb" href="#/team">{team.name}{team.number ? ` · ${team.number}` : ''}</a>{c.teams.length > 1 ? ` (+${c.teams.length - 1} more)` : ''}</> : <>No team yet. <a className="linkb" href="#/team">Create or join one</a></>} · {c.sync === 'offline' ? 'offline, changes are saved here and sync when you’re back' : c.lastSync ? `synced ${ago(c.lastSync)}` : 'syncing'} <button className="linkb" onClick={() => syncNow().then(() => toast('Synced'))}>Sync now</button></p>
+      {!open ? <button className="btn sm" onClick={() => setOpen(true)} data-testid="change-pw">Change password</button> : (
+        <div className="grid2">
+          <div><label className="lbl">New password</label><input className="field" type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} /></div>
+          <div><label className="lbl">Confirm</label><input className="field" type="password" autoComplete="new-password" value={pw2} onChange={e => setPw2(e.target.value)} onKeyDown={e => e.key === 'Enter' && changePw()} /></div>
+          <div className="chips" style={{ marginTop: 10 }}><button className="btn p sm" disabled={busy} onClick={changePw}>Save password</button><button className="btn sm" onClick={() => setOpen(false)}>Cancel</button></div>
+        </div>
+      )}
+    </section>
+  )
 }

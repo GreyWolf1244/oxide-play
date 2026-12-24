@@ -452,3 +452,73 @@ html.native body { -webkit-tap-highlight-color: transparent; user-select: none }
   .gx-modal { width: 100% !important }
   .ul-banner { padding: 10px 12px }
 }
+
+/* ------- accounts & teams ------- */
+.auth { position: relative; height: 100dvh; overflow: auto; display: flex; align-items: center; justify-content: flex-end; padding: 40px 7vw; background: #0f1114 }
+.auth-bg { position: fixed; inset: 0; background-size: cover; background-position: center 35%; animation: kenburns 40s ease-in-out infinite alternate }
+.auth-shade { position: fixed; inset: 0; background: linear-gradient(90deg, rgba(12, 13, 16, .2) 0%, rgba(12, 13, 16, .55) 45%, rgba(12, 13, 16, .92) 75%) }
+.auth-side { position: fixed; left: 6vw; bottom: 9vh; z-index: 1; max-width: 520px }
+.auth-side .logo { padding: 0 0 14px; cursor: default } .auth-side .logo span { color: #fff }
+.auth-tag { font-family: Fraunces; font-weight: 600; font-size: 44px; line-height: 1.08; letter-spacing: -1px; color: #fff; text-shadow: 0 4px 30px rgba(0, 0, 0, .45) }
+.auth-card { position: relative; z-index: 2; width: 420px; max-width: 100%; background: rgba(23, 25, 29, .86); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid #2f333b; border-radius: 20px; padding: 30px 30px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5) }
+.auth-card h1 { font-family: Fraunces; font-size: 30px; font-weight: 600; letter-spacing: -.6px; line-height: 1.12; margin-bottom: 6px }
+.auth-card > p { font-size: 13px; line-height: 1.45; margin-bottom: 4px }
+.auth-card .field { height: 40px; font-size: 14px; background: rgba(15, 17, 20, .7) }
+.auth-card .field:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(242, 166, 90, .15) }
+.auth-pwl { display: flex; align-items: baseline } .auth-pwl .linkb { margin-left: auto; font-size: 12px }
+.linkb { color: var(--lav); font-weight: 550; background: none; border: 0; cursor: pointer; padding: 0; font-size: inherit } .linkb:hover { text-decoration: underline }
+.auth-err { margin-top: 12px; padding: 9px 12px; border-radius: 9px; background: #3d1f28; border: 1px solid #5a2a37; color: #ffc2ce; font-size: 12.5px; line-height: 1.4 }
+.auth-note { margin-top: 12px; padding: 9px 12px; border-radius: 9px; background: #1b2a26; border: 1px solid #2a4a40; color: #bdf0df; font-size: 12.5px; line-height: 1.4 }
+.auth-sw { margin-top: 14px; text-align: center; font-size: 13px; color: var(--mut) }
+.auth-local { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2a2e35; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center }
+.auth-local .btn { width: 100%; justify-content: center; height: 38px; background: transparent }
+.auth-inv { margin: -6px 0 18px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(135deg, #2a2017, #1f1c30); border: 1px solid #4a3a26; font-size: 14px; line-height: 1.4 }
+.auth-inv b { color: var(--amber) } .auth-inv span { display: block; font-size: 12px; color: #d9cbb8; margin-top: 2px } .auth-inv.bad { background: #2b1d22; border-color: #5a2a37 }
+.join-card { max-width: 520px; margin: 30px auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px }
+.join-card .h2 { margin: 6px 0 0 }
+.join-mk { width: 52px; height: 52px; border-radius: 14px; flex: 0 0 52px; display: grid; place-items: center; font-weight: 800; font-size: 22px; color: #1b1407; background: linear-gradient(135deg, var(--amber), var(--lav)) }
+.join-mk.sm { width: 36px; height: 36px; flex-basis: 36px; font-size: 15px; border-radius: 10px }
+.inv-banner { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 14px; background: linear-gradient(135deg, #1f1c30, #1a1c22 60%); border: 1px solid #3a3560; flex-wrap: wrap }
+.team-pg { max-width: 860px; display: flex; flex-direction: column; gap: 16px }
+.team-head { display: flex; align-items: center; gap: 14px } .team-ht { min-width: 0; flex: 1 } .team-ht .h2 { margin: 0 0 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.team-num { font-family: JB, monospace; font-size: 13px; font-weight: 600; color: var(--amber); border: 1px solid #4a3a26; background: #2a2017; padding: 2px 8px; border-radius: 6px; letter-spacing: .5px }
+.team-empty { padding: 28px } .team-empty .h2 { margin-bottom: 6px } .team-empty p { margin-bottom: 16px; line-height: 1.5; max-width: 560px }
+.team-sw { align-self: flex-start; flex-wrap: wrap }
+.inv-link { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: #15171b; border: 1px solid var(--line) }
+.inv-code { font-family: JB, monospace; font-size: 26px; font-weight: 700; letter-spacing: 6px; color: var(--amber) }
+.inv-email { display: flex; gap: 8px } .inv-email .field:first-child { flex: 1 } .inv-email select.field { width: 120px }
+.inv-list { margin-top: 8px }
+.mem-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line2) } .mem-row:first-of-type { border-top: 0 }
+.mem-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px } .mem-t b { font-weight: 600 }
+.av.sm { width: 32px; height: 32px; flex-basis: 32px; font-size: 13px } .av.ghost { background: #23262c; color: var(--mut) }
+.role-sel { width: 110px; height: 30px }
+.role-pill { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 20px; border: 1px solid var(--btnline); color: var(--tx2) }
+.role-pill.r-owner { color: var(--amber); border-color: #4a3a26 } .role-pill.r-admin { color: var(--lav); border-color: #3a3560 } .role-pill.r-viewer { color: var(--mut) }
+.nb-chip { text-transform: none; display: inline-flex; gap: 6px; align-items: center }
+.acct-row { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px } .acct-row .av { width: 40px; height: 40px; flex-basis: 40px; font-size: 16px }
+.mig { display: flex; flex-direction: column; gap: 8px }
+.mig-row { display: flex; align-items: center; gap: 10px } .mig-row i { font-style: normal } .mig-row .ell { flex: 1 } .mig-row select { width: 250px; flex: 0 0 auto }
+.tsw { padding: 0 4px 6px } .tsw-sel { width: 100%; height: 30px; border-radius: 8px; background: var(--field); border: 1px solid var(--line); color: var(--tx2); font-size: 12.5px; padding: 0 8px; outline: none }
+.nbgroup { display: flex; flex-direction: column; gap: 2px } .nbg-l { font-size: 10.5px; color: #5d626b; padding: 8px 10px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.nav.sync-offline, .nav.sync-error { color: var(--amber) !important }
+.presence { display: inline-flex; align-items: center; gap: 0; font-size: 12px; color: var(--tx2) }
+.pres-av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #1a1a1a; background: var(--lav); border: 2px solid var(--bg); margin-left: -6px } .pres-av:first-child { margin-left: 0 }
+.pres-t { margin-left: 7px; white-space: nowrap } .pres-t::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #3fb98f; margin-right: 6px; vertical-align: 1px; animation: ularc 1.6s ease-in-out infinite }
+.ro-pill { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: #23262c; color: var(--mut); border: 1px solid var(--btnline) }
+.plain-fs { border: 0; padding: 0; margin: 0; min-width: 0 } .plain-fs:disabled { opacity: .55 }
+.show-m-b { display: none }
+@media (max-width: 760px) {
+  .auth { justify-content: center; align-items: flex-end; padding: 0 12px calc(16px + env(safe-area-inset-bottom)); min-height: 100dvh }
+  .auth-shade { background: linear-gradient(0deg, rgba(12, 13, 16, .95) 35%, rgba(12, 13, 16, .35) 75%, rgba(12, 13, 16, .15)) }
+  .auth-side { position: relative; left: auto; bottom: auto; display: none }
+  .auth-card { width: 100%; padding: 22px 18px 18px; margin-top: 120px; border-radius: 18px }
+  .auth-card h1 { font-size: 26px }
+  .auth-card .field { font-size: 16px }
+  .inv-email { flex-wrap: wrap } .inv-email .field:first-child { flex: 1 1 100%; font-size: 16px } .inv-email select.field { flex: 1 }
+  .inv-code { font-size: 22px; letter-spacing: 4px }
+  .mig-row { flex-wrap: wrap } .mig-row select { width: 100% }
+  .presence .pres-t { display: none }
+  .side .tsw { display: none }
+  .show-m-b { display: inline-flex; align-self: flex-start }
+  .team-head .join-mk { width: 44px; height: 44px; flex-basis: 44px }
+}

@@ -15,6 +15,10 @@ export interface Notebook {
   order: number
   createdAt: number
   demo?: boolean
+  /** 'cloud' = synced to the signed-in account (personal when teamId is empty, else shared with that team) */
+  scope?: 'local' | 'cloud'
+  teamId?: string | null
+  ownerId?: string
 }
 export interface Section {
   id: string
@@ -57,6 +61,8 @@ export interface Hero { id: string; blob: Blob; order: number; createdAt: number
 export interface Template { id: string; name: string; stage: StageId | ''; description: string; doc: JSONContent; createdAt: number }
 export interface Preset { id: string; name: string; settings: any; createdAt: number }
 export interface KV { key: string; value: any }
+/** Sync bookkeeping: what this device last sent to / got from the cloud for one row ('entries:<id>'). */
+export interface SyncMeta { key: string; hash: string; at: string | null; path?: string }
 
 class GraphiteDB extends Dexie {
   notebooks!: Table<Notebook, string>
@@ -68,6 +74,7 @@ class GraphiteDB extends Dexie {
   templates!: Table<Template, string>
   presets!: Table<Preset, string>
   kv!: Table<KV, string>
+  syncmeta!: Table<SyncMeta, string>
   constructor() {
     super('graphite')
     this.version(1).stores({
@@ -81,6 +88,7 @@ class GraphiteDB extends Dexie {
       presets: 'id',
       kv: 'key',
     })
+    this.version(2).stores({ syncmeta: 'key' })
   }
 }
 

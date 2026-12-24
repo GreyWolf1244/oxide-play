@@ -4,7 +4,7 @@ import { db, setKV, type StageId } from './db'
 import { useRoute, go } from './lib/router'
 import { useSettings, saveSetting } from './lib/settings'
 import { bus } from './lib/bus'
-import { initials, STAGES, stageOf, fmtDate } from './lib/meta'
+import { initials, STAGES, stageOf, fmtDate, ago } from './lib/meta'
 import { BUILTIN_TEMPLATES } from './lib/templates'
 import { createEntry, createNotebook, openEntry, purgeDeleted } from './lib/actions'
 import { seedDemo, migrateSampleDivisions } from './lib/seed'
@@ -17,6 +17,9 @@ import EditorScreen from './editor/EditorScreen'
 import { NotebooksScreen, AllPagesScreen, TemplatesScreen, DesignScreen } from './screens/Lists'
 import SettingsScreen from './screens/Settings'
 import PrintStudio from './print/PrintStudio'
+import { AuthScreen, JoinScreen, MigrateModal, TeamScreen } from './screens/Account'
+import { useCloud, setActiveTeam, teamName, cloud } from './lib/cloud'
+import { getKV } from './db'
 
 const NAV = [
   { id: '', icon: '⌂', label: 'Home' },
@@ -24,11 +27,45 @@ const NAV = [
   { id: 'pages', icon: '❏', label: 'All pages' },
   { id: 'templates', icon: '◫', label: 'Templates' },
   { id: 'print', icon: '⎙', label: 'Print Studio' },
+  { id: 'team', icon: '⚑', label: 'Team' },
   { id: 'design', icon: '✦', label: 'Design', later: true },
 ]
 
+/** Notebooks the sidebar/lists show: this device's, my personal synced ones, and the selected team's. */
+export function useVisibleNotebooks() {
+  const c = useCloud()
+  const all = useLiveQuery(() => db.notebooks.orderBy('order').toArray(), []) || []
+  return all.filter(n => n.scope !== 'cloud' || !n.teamId || n.teamId === c.activeTeam)
+}
+
+function SyncStatus() {
+  const c = useCloud()
+  if (!c.user) return <a href="#/settings" className="nav dim" title="Everything is stored in this browser (IndexedDB). Sign in from Settings to sync and share with a team."><i>☁</i>Saved on this device</a>
+  const label = c.sync === 'syncing' ? 'Syncing…' : c.sync === 'offline' ? 'Offline · saved here' : c.sync === 'error' ? 'Sync problem · retrying' : 'Synced'
+  return <a href="#/settings" className={`nav dim sync-${c.sync}`} data-testid="sync-status" title={c.lastSync ? `Last synced ${ago(c.lastSync)}` : ''}><i>{c.sync === 'offline' || c.sync === 'error' ? '⚠' : '☁'}</i>{label}</a>
+}
+
+function TeamSwitch() {
+  const c = useCloud()
+  if (!c.user || c.teams.length === 0) return null
+  return (
+    <div className="tsw">
+      <select className="tsw-sel" value={c.activeTeam || ''} onChange={e => { if (e.target.value === '+') go('team?new=1'); else setActiveTeam(e.target.value) }} title="Switch team" data-testid="sidebar-team">
+        {c.teams.map(t => <option key={t.id} value={t.id}>{t.name}{t.number ? ` · ${t.number}` : ''}</option>)}
+        <option value="+">+ New team…</option>
+      </select>
+    </div>
+  )
+}
+
 function Sidebar({ active, activeNb }: { active: string; activeNb?: string }) {
-  const nbs = useLiveQuery(() => db.notebooks.orderBy('order').toArray(), []) || []
+  const c = useCloud()
+  const nbs = useVisibleNotebooks()
+  const groups = c.user ? [
+    { k: 'team', label: c.activeTeam ? teamName(c.activeTeam) : '', list: nbs.filter(n => n.scope === 'cloud' && n.teamId) },
+    { k: 'me', label: 'Personal', list: nbs.filter(n => n.scope === 'cloud' && !n.teamId) },
+    { k: 'dev', label: 'This device only', list: nbs.filter(n => n.scope !== 'cloud') },
+  ].filter(g => g.list.length) : [{ k: 'all', label: '', list: nbs }]
   return (
     <aside className="side">
       <div className="logo" onClick={() => go('')}><div className="mk">G</div><span>Graphite</span></div>
@@ -36,14 +73,20 @@ function Sidebar({ active, activeNb }: { active: string; activeNb?: string }) {
         <a key={n.id} href={'#/' + n.id} className={`nav ${active === n.id ? 'on' : ''}`}><i>{n.icon}</i>{n.label}{n.later && <span className="soon">Later</span>}</a>
       ))}
       <div className="sh">Notebooks <button className="ib sm" title="New notebook" onClick={() => bus.emit('new-notebook')}>＋</button></div>
+      <TeamSwitch />
       <div className="nblist">
-        {nbs.map(nb => (
-          <a key={nb.id} href={'#/nb/' + nb.id} className={`nav ${activeNb === nb.id ? 'on' : ''}`}><i style={{ color: nb.color }}>●</i><span className="ell">{nb.name}</span></a>
+        {groups.map(g => (
+          <div key={g.k} className="nbgroup">
+            {g.label && groups.length > 1 && <div className="nbg-l">{g.label}</div>}
+            {g.list.map(nb => (
+              <a key={nb.id} href={'#/nb/' + nb.id} className={`nav ${activeNb === nb.id ? 'on' : ''}`}><i style={{ color: nb.color }}>●</i><span className="ell">{nb.name}</span></a>
+            ))}
+          </div>
         ))}
       </div>
       <div style={{ flex: 1 }} />
       <a href="#/settings" className={`nav ${active === 'settings' ? 'on' : ''}`}><i>⚙</i>Settings</a>
-      <div className="nav dim" title="Everything is stored in this browser (IndexedDB). Use Settings → Backup to save a copy."><i>☁</i>Saved on this device</div>
+      <SyncStatus />
     </aside>
   )
 }
@@ -63,17 +106,19 @@ export function Topbar({ children, lead }: { children?: ReactNode; lead?: ReactN
 
 /* ---------------- Onboarding ---------------- */
 function Onboarding() {
-  const [name, setName] = useState('Daniel')
-  const [team, setTeam] = useState('56721K')
-  const [demo, setDemo] = useState(true)
+  const c = useCloud()
+  const signed = !!c.user
+  const [name, setName] = useState(c.profile?.name || 'Daniel')
+  const [team, setTeam] = useState(c.teams.find(t => t.id === c.activeTeam)?.number || '56721K')
+  const [demo, setDemo] = useState(!signed)
   const [busy, setBusy] = useState(false)
   const start = async () => {
     setBusy(true)
-    await setKV('name', name.trim() || 'Daniel'); await setKV('team', team.trim() || '56721K')
+    await setKV('name', (signed && (cloud().profile?.name || c.user?.user_metadata?.name)) || name.trim() || 'Daniel'); await setKV('team', team.trim() || '56721K')
     if (demo) {
       const r = await seedDemo(team.trim() || '56721K', (name.trim() || 'Daniel') + (name.trim().includes(' ') ? '' : ' Drew'))
       await setKV('lastEntryId', r.lastEntry)
-    } else {
+    } else if (!signed || (!c.teams.length && !(await db.notebooks.count()))) {
       await createNotebook('My notebook', team)
     }
     await setKV('onboarded', true)
@@ -83,9 +128,9 @@ function Onboarding() {
       <div className="onb-card">
         <div className="logo big"><div className="mk">G</div><span>Graphite</span></div>
         <h1>Your engineering notebook, all in one place.</h1>
-        <p className="muted">Everything stays in this browser on this device. You can back it up to a file any time.</p>
-        <label className="lbl">What should we call you?</label>
-        <input className="field" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && start()} />
+        <p className="muted">{signed ? `Signed in as ${c.profile?.email || c.user?.email}. Your notebooks sync to your account${c.teams.length ? ' and your team' : ''}.` : 'Everything stays in this browser on this device. You can back it up to a file any time.'}</p>
+        {!signed && <><label className="lbl">What should we call you?</label>
+        <input className="field" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && start()} /></>}
         <label className="lbl">Team number</label>
         <input className="field" value={team} onChange={e => setTeam(e.target.value)} />
         <label className="chk"><input type="checkbox" checked={demo} onChange={e => setDemo(e.target.checked)} /> Add the sample “Ridge · 2026–27” notebook (removable any time)</label>
@@ -97,7 +142,8 @@ function Onboarding() {
 
 /* ---------------- New entry ---------------- */
 function NewEntryModal({ init, onClose }: { init: { templateId?: string; notebookId?: string; sectionId?: string; stage?: StageId; title?: string; stay?: boolean }; onClose: () => void }) {
-  const nbs = useLiveQuery(() => db.notebooks.orderBy('order').toArray(), []) || []
+  const c = useCloud()
+  const nbs = useVisibleNotebooks().filter(n => n.scope !== 'cloud' || !n.teamId || c.teams.find(t => t.id === n.teamId)?.role !== 'viewer')
   const userTpls = useLiveQuery(() => db.templates.toArray(), []) || []
   const [nbId, setNb] = useState(init.notebookId || '')
   const secs = useLiveQuery(async () => (nbId ? await db.sections.where('notebookId').equals(nbId).sortBy('order') : []), [nbId]) || []
@@ -212,6 +258,8 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
 export default function App() {
   const settings = useSettings()
   const route = useRoute()
+  const cloudState = useCloud()
+  const [migrate, setMigrate] = useState(false)
   const [newEntry, setNewEntry] = useState<any>(null)
   const [search, setSearch] = useState(false)
   const purged = useRef(false)
@@ -219,6 +267,20 @@ export default function App() {
   useEffect(() => { if (!purged.current) { purged.current = true; purgeDeleted(); migrateSampleDivisions() } }, [])
   useEffect(() => bus.on('new-entry', (o: any) => setNewEntry(o || {})), [])
   useEffect(() => bus.on('search', () => setSearch(true)), [])
+  useEffect(() => bus.on('joined-team', () => { toast('You joined the team'); go('team') }), [])
+  useEffect(() => bus.on('join-error', (m: string) => toast(m)), [])
+  useEffect(() => bus.on('conflict', (_id: string, by: string) => toast(by ? `${by} edited a page you changed too. Their version is kept in History.` : 'A newer edit to this page came in. Your version is kept in History.')), [])
+  useEffect(() => bus.on('sync-denied', () => toast('You can view this team’s notebooks but not change them. Ask an owner or admin for edit access.')), [])
+  // first sign-in on this device: offer to move this device's notebooks into the account / a team
+  useEffect(() => {
+    const u = cloudState.user?.id
+    if (!u || !settings?.onboarded) return
+    ;(async () => {
+      if (await getKV('migrated:' + u, false)) return
+      const local = (await db.notebooks.toArray()).filter(n => n.scope !== 'cloud')
+      if (local.length) setMigrate(true); else await setKV('migrated:' + u, true)
+    })()
+  }, [cloudState.user?.id, settings?.onboarded])
   useEffect(() => bus.on('new-notebook', async () => {
     const { ask } = await import('./components/ui')
     const name = await ask('New notebook', '', 'Give it a name, e.g. “Ridge · 2027–28”.', 'Create')
@@ -233,10 +295,12 @@ export default function App() {
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
   }, [])
 
-  if (!settings) return <div className="boot" />
+  const [p0, p1] = route.parts
+  if (!settings || !cloudState.ready) return <div className="boot" />
+  if (cloudState.recovery) return <><AuthScreen /><DialogHost /></>
+  if (!cloudState.user && (p0 === 'join' || !settings.localMode)) return <><AuthScreen joinCode={p0 === 'join' ? p1 : undefined} onLocal={async () => { await setKV('localMode', true); if (p0 === 'join') go('') }} /><DialogHost /></>
   if (!settings.onboarded) return <><Onboarding /><DialogHost /></>
 
-  const [p0, p1] = route.parts
   let screen: ReactNode, active = p0 || '', activeNb: string | undefined
   switch (p0) {
     case undefined: screen = <Home />; break
@@ -246,6 +310,8 @@ export default function App() {
     case 'print': screen = <PrintStudio notebookId={route.query.get('nb') || undefined} entryId={route.query.get('e') || undefined} />; break
     case 'design': screen = <DesignScreen />; break
     case 'settings': screen = <SettingsScreen />; break
+    case 'team': screen = <TeamScreen />; break
+    case 'join': screen = <JoinScreen code={p1 || ''} />; active = 'team'; break
     case 'nb': screen = <EditorScreen key={'nb' + p1} notebookId={p1} />; active = 'notebooks'; activeNb = p1; break
     case 'e': screen = <EditorScreen key={'e' + p1} entryId={p1} />; active = 'notebooks'; activeNb = routeNb || undefined; break
     default: screen = <Home />
@@ -256,6 +322,7 @@ export default function App() {
       <main className="main">{screen}</main>
       {newEntry && <NewEntryModal init={newEntry} onClose={() => setNewEntry(null)} />}
       {search && <SearchPalette onClose={() => setSearch(false)} />}
+      {migrate && <MigrateModal onClose={() => setMigrate(false)} />}
       <DialogHost />
     </div>
   )

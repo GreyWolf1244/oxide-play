@@ -4,10 +4,11 @@ import { docText, wordCount } from '../render/StaticDoc'
 import { todayISO, NOTEBOOK_COLORS } from './meta'
 import { toast } from '../components/ui'
 import { go } from './router'
+import { defaultScope } from './cloud'
 
 export async function createNotebook(name: string, team: string) {
   const n = await db.notebooks.count()
-  const nb: Notebook = { id: uid(), name, color: NOTEBOOK_COLORS[n % NOTEBOOK_COLORS.length], team, robot: '', paper: 'letter', orientation: 'portrait', order: n, createdAt: Date.now() }
+  const nb: Notebook = { id: uid(), name, color: NOTEBOOK_COLORS[n % NOTEBOOK_COLORS.length], team, robot: '', paper: 'letter', orientation: 'portrait', order: n, createdAt: Date.now(), ...defaultScope() }
   await db.notebooks.put(nb)
   await createSection(nb.id, 'General')
   return nb
