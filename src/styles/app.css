@@ -530,5 +530,5 @@ html.native body { -webkit-tap-highlight-color: transparent; user-select: none }
 .app { margin-top: var(--moved-h, 0px); height: calc(100vh - var(--moved-h, 0px)) }
 @media (max-width: 760px) {
   .app { height: calc(100dvh - var(--moved-h, 0px)) }
-  .moved { flex-wrap: wrap; font-size: 12.5px; gap: 8px } .moved .btn { order: 3 }
+  .moved { flex-wrap: wrap; font-size: 12.5px; gap: 8px; padding: 8px 10px 10px 14px } .moved-t { flex: 1 1 calc(100% - 44px) } .moved .btn { order: 3 }
 }
