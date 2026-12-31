@@ -15,9 +15,13 @@ import TableHeader from '@tiptap/extension-table-header'
 import Placeholder from '@tiptap/extension-placeholder'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { useEffect, useRef, useState } from 'react'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { lowlight } from '../lib/highlight'
 import { bus } from '../lib/bus'
 import { MatrixView, TestLogView, FigureImage, MathRender, SignatureView, DivisionView } from './views'
+import { DesignSVG } from '../design/render'
+import { emptyScene, normScene } from '../design/model'
+import { uid } from '../db'
 
 const json = (def: any) => ({
   default: def,
@@ -26,7 +30,7 @@ const json = (def: any) => ({
 })
 
 /* Print behaviour attributes on every top-level block. */
-export const PRINTABLE = ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'table', 'codeBlock', 'blockquote', 'horizontalRule', 'decisionMatrix', 'testLog', 'figure', 'mathBlock', 'callout', 'columns', 'signature', 'division']
+export const PRINTABLE = ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'table', 'codeBlock', 'blockquote', 'horizontalRule', 'decisionMatrix', 'testLog', 'figure', 'mathBlock', 'callout', 'columns', 'signature', 'division', 'design']
 export const PrintAttrs = Extension.create({
   name: 'printAttrs',
   addGlobalAttributes() {
@@ -109,6 +113,56 @@ export const Figure = Node.create({
   parseHTML: () => [{ tag: 'figure[data-type="figure"]' }],
   renderHTML: ({ HTMLAttributes }) => ['figure', mergeAttributes(HTMLAttributes, { 'data-type': 'figure' })],
   addNodeView() { return ReactNodeViewRenderer(FigureNV) },
+})
+
+/* ---- Design (vector drawing; scene JSON in attrs, edited full-screen) ---- */
+function DesignNV(p: NodeViewProps) {
+  const a = p.node.attrs as any
+  const scene = normScene(a.scene)
+  const editable = p.editor.isEditable
+  const open = () => bus.emit('design-edit', a.did)
+  return (
+    <NodeViewWrapper className={`gx-node gx-figure gx-design ${p.selected ? 'is-sel' : ''} ${a.hideInPrint ? 'noprint-flag' : ''}`} contentEditable={false} data-drag-handle="" data-did={a.did}>
+      <div className="gx-figbox" style={{ width: `${a.width}%` }}>
+        <div className={`gx-design-box ${scene.items.length ? '' : 'empty'}`} onDoubleClick={open}>
+          <DesignSVG scene={scene} pre="n" />
+          {!scene.items.length && <div className="gx-design-empty">Empty drawing · {editable ? 'tap Edit to draw' : 'nothing drawn yet'}</div>}
+          <button className="gx-design-edit" onMouseDown={e => e.preventDefault()} onClick={open} data-testid="design-edit">{editable ? '✎ Edit drawing' : 'View drawing'}</button>
+        </div>
+        <div className="gx-caption">
+          <span className="gx-fignum" />
+          <input className="gx-inl" placeholder={editable ? 'Add a caption' : ''} readOnly={!editable} value={a.caption} onChange={e => p.updateAttributes({ caption: e.target.value })} />
+        </div>
+      </div>
+    </NodeViewWrapper>
+  )
+}
+export const DesignBlock = Node.create({
+  name: 'design', group: 'block', atom: true, draggable: true, selectable: true,
+  addAttributes() {
+    return { did: { default: '' }, scene: json(emptyScene()), width: { default: 100 }, caption: { default: '' } }
+  },
+  parseHTML: () => [{ tag: 'figure[data-type="design"]' }],
+  renderHTML: ({ HTMLAttributes, node }) => ['figure', mergeAttributes(HTMLAttributes, { 'data-type': 'design', 'data-json': JSON.stringify(node.attrs.scene) })],
+  addNodeView() { return ReactNodeViewRenderer(DesignNV) },
+  // every design keeps a unique id (copy / paste on the page duplicates attrs)
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey('gx-design-ids'),
+      appendTransaction: (trs, _old, state) => {
+        if (!trs.some(t => t.docChanged)) return null
+        const seen = new Set<string>()
+        let tr: any = null
+        state.doc.descendants((n, pos) => {
+          if (n.type.name !== 'design') return
+          const did = n.attrs.did
+          if (!did || seen.has(did)) { tr = tr || state.tr; tr.setNodeMarkup(pos, undefined, { ...n.attrs, did: uid() }).setMeta('addToHistory', false) }
+          else seen.add(did)
+        })
+        return tr
+      },
+    })]
+  },
 })
 
 /* ---- Math (KaTeX) ---- */
@@ -212,7 +266,6 @@ export const CommentMark = Mark.create({
 })
 
 /* Keep an empty paragraph at the end of the doc so you can always type after a block. */
-import { Plugin, PluginKey } from '@tiptap/pm/state'
 export const TrailingParagraph = Extension.create({
   name: 'gxTrailing',
   addProseMirrorPlugins() {
@@ -236,6 +289,6 @@ export function editorExtensions(placeholder = "Type '/' for blocks, or just sta
     Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: 'python' }),
     Placeholder.configure({ placeholder, includeChildren: false }),
-    DecisionMatrix, TestLog, Figure, MathBlock, Signature, Callout, PageBreak, Column, Columns, Division, QTime, CommentMark, PrintAttrs, TrailingParagraph,
+    DecisionMatrix, TestLog, Figure, DesignBlock, MathBlock, Signature, Callout, PageBreak, Column, Columns, Division, QTime, CommentMark, PrintAttrs, TrailingParagraph,
   ]
 }

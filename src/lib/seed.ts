@@ -4,6 +4,7 @@ import { doc, p, h, ul, ol, tasks, callout, code, math, sig, matrix, testlog, ta
 import { imageSize } from './assets'
 import demoImg from '../assets/demo/intake.webp'
 import type { JSONContent } from '@tiptap/core'
+import { designNode, sampleDrivetrainScene } from '../design/model'
 
 export async function seedDemo(team = '56721K', author = 'Daniel Drew') {
   const now = Date.now()
@@ -56,6 +57,10 @@ export async function seedDemo(team = '56721K', author = 'Daniel Drew') {
   add(sDrive, 'Build log #1', '2026-09-22', 'Kyle Voeller', 'build', ['drivetrain', 'build'], doc(
     h(2, 'What we built'), p('Assembled the six-motor tank base with 3.25 in omni wheels, 450 rpm cartridges geared to 480 rpm.'),
     h(3, 'Parts used'), table([['Part', 'Qty', 'Notes'], ['11W V5 motor', '6', 'Blue cartridges'], ['3.25 in omni wheel', '6', 'Middle wheels traction'], ['C-channel 1×2×1×35', '4', 'Main rails']]), sig()))
+  add(sDrive, 'Drivetrain layout sketch', '2026-09-24', 'Archer Johnson', 'build', ['drivetrain', 'design'], doc(
+    p('Top-down layout of the six-motor base, drawn to scale in the Design editor so the dimensions are real.'),
+    designNode(sampleDrivetrainScene(), 'Ridge drivetrain, top view (to scale)'),
+    p(['Check. ', 'bold'], 'Frame is 18 × 18 in, so the robot fits the starting size with the intake folded in.'), sig()))
   add(sIntake, 'Intake v2 jam report', '2026-11-30', 'Kyle Voeller', 'test', ['intake'], doc(
     p(['What happened. ', 'bold'], 'Rings jammed in the intake 4 out of 10 runs at the league meet.'),
     ol('Rings tilt as they reach the second roller', 'Flex wheels lose grip when dusty'), sig()))

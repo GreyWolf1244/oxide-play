@@ -305,10 +305,12 @@ function toRemote(t: T, row: any) {
   for (const k of Object.keys(row)) if (!LOCAL_ONLY[t].includes(k)) o[k] = row[k]
   return o
 }
+/** Every image an entry uses: figure blocks (attrs.assetId) and images traced inside design scenes (any nested assetId). */
 function assetIds(doc: any, out = new Set<string>()) {
   if (!doc || typeof doc !== 'object') return out
-  if (doc.attrs?.assetId) out.add(doc.attrs.assetId)
-  if (Array.isArray(doc.content)) for (const c of doc.content) assetIds(c, out)
+  if (Array.isArray(doc)) { for (const c of doc) assetIds(c, out); return out }
+  if (typeof doc.assetId === 'string' && doc.assetId) out.add(doc.assetId)
+  for (const k of Object.keys(doc)) { const v = doc[k]; if (v && typeof v === 'object') assetIds(v, out) }
   return out
 }
 

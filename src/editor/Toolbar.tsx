@@ -61,6 +61,7 @@ function DesktopToolbar({ editor, onFind, onComment }: { editor: Editor; onFind:
       <B title="Decision matrix" label="Matrix" testid="tb-matrix" onClick={() => run('matrix')}>▦</B>
       <B title="Test log (trials + chart)" testid="tb-testlog" onClick={() => run('testlog')}>⌁</B>
       <B title="Image with annotations" label="Image" onClick={() => run('image')}>🖼</B>
+      <B title="Design: vector drawing with editable points" label="Design" testid="tb-design" onClick={() => run('design')}>✦</B>
       <B title="Code block" label="Code" on={editor.isActive('codeBlock')} onClick={() => run('code')}>{'{ }'}</B>
       <B title="Math (KaTeX)" onClick={() => run('math')}>∑</B>
       <B title="Callout" on={editor.isActive('callout')} onClick={() => run('callout')}>⚑</B>

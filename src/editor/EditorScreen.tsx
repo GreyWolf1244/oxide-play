@@ -22,6 +22,12 @@ import { pickImage } from '../lib/native'
 import { useBack } from '../lib/back'
 import { deleteNotebook } from '../lib/actions'
 import { useCloud, canEdit, moveNotebook, setEditing, teamName } from '../lib/cloud'
+import { parseHash } from '../lib/router'
+import { designNode, type Scene } from '../design/model'
+import { EntryPicker } from '../design/EntryPicker'
+import { quickAdd, END, setJump } from '../lib/quickadd'
+import { openEntry } from '../lib/actions'
+import DesignEditor from '../design/DesignEditor'
 
 const GAP = 28, MT = 92, MB = 72, MX = 72
 
@@ -247,6 +253,34 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
     if (node?.type.name === 'figure') editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, assetId: a.id, w: a.w, h: a.h, shapes: [], crop: null }))
   }), [editor])
   useEffect(() => bus.on('annotate', (pos: number, tool?: string) => setAnnot({ pos, tool: tool || 'circle' })), [])
+  // design blocks: open the full-screen editor (by the block's stable id, so sync / moves can't point it at the wrong block)
+  const [design, setDesign] = useState<string | null>(null)
+  const [copyDesign, setCopyDesign] = useState<{ scene: Scene; caption: string } | null>(null)
+  useEffect(() => bus.on('design-edit', (did: string) => setDesign(did)), [])
+  useEffect(() => {
+    if (!editor) return
+    const did = parseHash().query.get('design')
+    if (!did) return
+    history.replaceState(null, '', '#/e/' + entry.id)
+    const t = setTimeout(() => setDesign(did), 250)
+    return () => clearTimeout(t)
+  }, [editor, entry.id])
+  const findDesign = (did: string) => {
+    if (!editor || editor.isDestroyed) return null
+    let f: { node: any; pos: number; fig: number } | null = null, fig = 0
+    editor.state.doc.descendants((n, pos) => {
+      if (f) return false
+      if (n.type.name === 'figure' || n.type.name === 'design') fig++
+      if (n.type.name === 'design' && n.attrs.did === did) { f = { node: n, pos, fig }; return false }
+    })
+    return f as { node: any; pos: number; fig: number } | null
+  }
+  const setDesignAttrs = (did: string, attrs: any) => {
+    const f = findDesign(did); if (!f || !editor) return
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(f.pos, undefined, { ...f.node.attrs, ...attrs }))
+  }
+  const openDesign = design ? findDesign(design) : null
+  useEffect(() => { if (design && editor && !findDesign(design)) { setDesign(null); toast('That drawing isn’t on this page anymore') } }, [design, editor])
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); setFindOpen(true) } }
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
@@ -316,6 +350,24 @@ function EntryWorkspace({ entry, nb }: { entry: Entry; nb: Notebook }) {
         </Sheet>
       )}
       <SlashMenu />
+      {design && openDesign && editor && (
+          <DesignEditor key={design} initial={openDesign.node.attrs.scene} caption={openDesign.node.attrs.caption} readOnly={readOnly}
+            title={`Fig ${entryNo}.${openDesign.fig} · ${entry.title}`}
+            onSave={sc => setDesignAttrs(design, { scene: sc })}
+            onCaption={c => setDesignAttrs(design, { caption: c })}
+            onCopy={(sc, cap) => setCopyDesign({ scene: sc, caption: cap })}
+            onClose={() => setDesign(null)} />
+      )}
+      {copyDesign && (
+        <EntryPicker title="Copy drawing to another entry" ok="Copy here" excludeId={entry.id} allowNew={false} note="A copy goes at the end of that entry’s page. This drawing stays as it is."
+          onClose={() => setCopyDesign(null)}
+          onPick={async e => {
+            setCopyDesign(null)
+            const r = await quickAdd(e.id, [designNode(copyDesign.scene, copyDesign.caption)], END)
+            await db.kv.put({ key: 'lastEntryId', value: entry.id })
+            toast(`Copied to ${e.title}`, { label: 'Open', run: () => { setDesign(null); setJump(e.id, r.index); openEntry(e.id) } })
+          }} />
+      )}
       {annot && annotNode?.type.name === 'figure' && editor && (
         <AnnotateModal attrs={annotNode.attrs as any} initialTool={annot.tool} onClose={() => setAnnot(null)}
           onSave={a => { const n = editor.state.doc.nodeAt(annot.pos); if (n) editor.view.dispatch(editor.state.tr.setNodeMarkup(annot.pos, undefined, { ...n.attrs, ...a })) }} />

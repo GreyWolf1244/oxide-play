@@ -12,7 +12,7 @@ import { DIVISION_SUGGESTIONS, DIVISION_COLORS } from '../blocks/views'
 
 const LABELS: Record<string, string> = {
   paragraph: 'Paragraph', heading: 'Heading', bulletList: 'Bulleted list', orderedList: 'Numbered list', taskList: 'Checklist', table: 'Table', codeBlock: 'Code',
-  blockquote: 'Quote', horizontalRule: 'Divider', decisionMatrix: 'Decision matrix', testLog: 'Test log', figure: 'Image', mathBlock: 'Math', callout: 'Callout',
+  blockquote: 'Quote', horizontalRule: 'Divider', decisionMatrix: 'Decision matrix', testLog: 'Test log', figure: 'Image', design: 'Design', mathBlock: 'Math', callout: 'Callout',
   columns: 'Two columns', signature: 'Signature lines', pageBreak: 'Page break', division: 'Division',
 }
 
@@ -30,6 +30,7 @@ export function outlineOf(editor: Editor, entryNo: number) {
   editor.state.doc.forEach((n, pos) => {
     if (n.type.name === 'division') out.push({ label: n.attrs.name || 'Division', pos, level: 0, color: n.attrs.color || '#8B9099' })
     else if (n.type.name === 'heading') out.push({ label: n.textContent || 'Heading', pos, level: n.attrs.level })
+    else if (n.type.name === 'design') out.push({ label: `Fig ${entryNo}.${++fig} · ${n.attrs.caption || 'Drawing'}`, pos, level: 3 })
     else if (n.type.name === 'figure') out.push({ label: `Fig ${entryNo}.${++fig}${n.attrs.caption ? ' · ' + n.attrs.caption : ''}`, pos, level: 3 })
     else if (n.type.name === 'decisionMatrix') out.push({ label: n.attrs.title || 'Decision matrix', pos, level: 3 })
     else if (n.type.name === 'testLog') out.push({ label: n.attrs.title || 'Test log', pos, level: 3 })
@@ -37,7 +38,7 @@ export function outlineOf(editor: Editor, entryNo: number) {
     else if (n.type.name === 'signature') out.push({ label: 'Signatures', pos, level: 3 })
     else if (n.type.name === 'paragraph' && n.firstChild?.marks.some(m => m.type.name === 'bold')) out.push({ label: n.firstChild.text!.replace(/[.:]\s*$/, ''), pos, level: 3 })
     else if (n.type.name === 'callout') { const t = n.textContent; const b = t.split(/[.:]/)[0]; out.push({ label: b.length < 30 ? b : 'Callout', pos, level: 3 }) }
-    else if (n.type.name === 'columns') n.descendants((c, p) => { if (c.type.name === 'figure') out.push({ label: `Fig ${entryNo}.${++fig}`, pos: pos + 1 + p, level: 3 }) })
+    else if (n.type.name === 'columns') n.descendants((c, p) => { if (c.type.name === 'figure' || c.type.name === 'design') out.push({ label: `Fig ${entryNo}.${++fig}`, pos: pos + 1 + p, level: 3 }) })
   })
   return out
 }
@@ -86,7 +87,7 @@ function BlockTab({ editor, entryNo }: { editor: Editor; entryNo: number }) {
   const { node, pos } = cur
   const set = (attrs: any) => editor.chain().command(({ tr }) => { tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }); return true }).run()
   let figNo = 0
-  editor.state.doc.descendants((n, p) => { if (n.type.name === 'figure' && p <= pos) figNo++ })
+  editor.state.doc.descendants((n, p) => { if ((n.type.name === 'figure' || n.type.name === 'design') && p <= pos) figNo++ })
   const name = node.type.name
   const printable = name !== 'pageBreak'
   const move = (dir: -1 | 1) => {
@@ -103,7 +104,7 @@ function BlockTab({ editor, entryNo }: { editor: Editor; entryNo: number }) {
   }
   return (
     <>
-      <div className="ititle">{LABELS[name] || name}{name === 'figure' ? ` · Fig ${entryNo}.${figNo}` : ''}{name === 'heading' ? ` ${node.attrs.level}` : ''}</div>
+      <div className="ititle">{LABELS[name] || name}{name === 'figure' || name === 'design' ? ` · Fig ${entryNo}.${figNo}` : ''}{name === 'heading' ? ` ${node.attrs.level}` : ''}</div>
       {name === 'figure' && (
         <>
           <div className="isec"><div className="ilab">Annotate</div>
@@ -118,6 +119,17 @@ function BlockTab({ editor, entryNo }: { editor: Editor; entryNo: number }) {
             <input className="field" value={node.attrs.caption} placeholder={`Fig ${entryNo}.${figNo} · auto-numbered`} onChange={e => set({ caption: e.target.value })} />
           </div>
           <button className="btn sm" onClick={() => bus.emit('replace-image', pos)}>Replace image…</button>
+        </>
+      )}
+      {name === 'design' && (
+        <>
+          <div className="isec"><button className="btn p sm" onClick={() => bus.emit('design-edit', node.attrs.did)} data-testid="insp-design-edit">✎ {editor.isEditable ? 'Edit drawing' : 'View drawing'}</button></div>
+          <div className="isec"><div className="ilab">Size on page</div>
+            <div className="slider"><input type="range" min={20} max={100} step={1} value={node.attrs.width} onChange={e => set({ width: Number(e.target.value) })} /><span>{node.attrs.width}%</span></div>
+          </div>
+          <div className="isec"><div className="ilab">Caption</div>
+            <input className="field" value={node.attrs.caption} placeholder={`Fig ${entryNo}.${figNo} · auto-numbered`} onChange={e => set({ caption: e.target.value })} />
+          </div>
         </>
       )}
       {name === 'division' && (

@@ -1,0 +1,152 @@
+/* ---------- design block on the page / in print ---------- */
+.gx-design-svg { width: 100%; height: auto; display: block; overflow: visible }
+.gx-design .gx-design-box { position: relative }
+.gx-design-box.empty .gx-design-svg { outline: 1.5px dashed #cfc7b8; outline-offset: -1px; border-radius: 4px; background-image: radial-gradient(#d9d2c4 1px, transparent 1px); background-size: 16px 16px }
+.gx-design-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12.5px; color: #8a8375; pointer-events: none }
+.gx-design-edit { position: absolute; top: 8px; right: 8px; height: 28px; padding: 0 11px; border-radius: 8px; background: rgba(23, 25, 29, .88); color: #F2A65A; font: 600 12px Inter, sans-serif; border: 1px solid rgba(242, 166, 90, .45); opacity: 0; transition: opacity .15s; cursor: pointer }
+.gx-design:hover .gx-design-edit, .gx-design.is-sel .gx-design-edit, .gx-design-box.empty .gx-design-edit { opacity: 1 }
+@media (hover: none) { .gx-design-edit { opacity: 1 } }
+.ppage .gx-design-edit, .measure .gx-design-edit { display: none }
+
+/* ---------- full-screen editor ---------- */
+.dz { position: fixed; inset: 0; z-index: 90; background: #0f1113; display: flex; flex-direction: column; color: var(--tx); font-family: Inter, system-ui, sans-serif; font-size: 13px; user-select: none; -webkit-user-select: none }
+.dz input, .dz textarea, .dz select { user-select: text; -webkit-user-select: text }
+.dz-top { height: 52px; flex: 0 0 52px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line2); background: #121417 }
+.dz-title { font-size: 13px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px }
+.dz-cap { height: 30px; width: 240px; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 7px; color: var(--tx); padding: 0 8px; font-size: 13px; outline: none }
+.dz-cap:hover, .dz-cap:focus { border-color: #2e323a; background: var(--field) }
+.dz-ib { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 7px; display: inline-grid; place-items: center; color: var(--tx2); font-size: 15px }
+.dz-ib:hover:not(:disabled) { background: #23262c; color: #fff }
+.dz-ib:disabled { opacity: .35; cursor: default }
+.dz-zoom { display: inline-flex; align-items: center; gap: 1px; background: var(--field); border: 1px solid #2a2e35; border-radius: 8px; padding: 1px }
+.dz-zv { min-width: 52px; height: 28px; font-size: 12px; color: var(--tx2); font-variant-numeric: tabular-nums; border-radius: 6px }
+.dz-zv:hover { background: #23262c }
+.dz-exp { position: relative }
+.dz-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 220px; background: #1d2025; border: 1px solid #2e323a; border-radius: 10px; padding: 4px; box-shadow: 0 14px 40px rgba(0, 0, 0, .5); display: flex; flex-direction: column }
+.dz-pop button { text-align: left; padding: 8px 10px; border-radius: 7px; font-size: 12.5px }
+.dz-pop button:hover { background: #2a2e36 }
+.dz-body { flex: 1; display: flex; min-height: 0 }
+.dz-tools { width: 54px; flex: 0 0 54px; background: #121417; border-right: 1px solid var(--line2); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; overflow-y: auto }
+.dz-tool { width: 40px; height: 38px; flex: 0 0 38px; border-radius: 9px; display: grid; place-items: center; color: var(--tx2); position: relative }
+.dz-tool:hover { background: #1f2228; color: #fff }
+.dz-tool.on { background: #2a2418; color: var(--amber); box-shadow: inset 0 0 0 1px #5a4527 }
+.dz-key { position: absolute; right: 3px; bottom: 1px; font-size: 8.5px; font-weight: 600; color: #6f747d }
+.dz-tool.on .dz-key { color: #b98445 }
+.dz-canvas { flex: 1; position: relative; overflow: hidden; background: #1b1d21; background-image: radial-gradient(#25282e 1px, transparent 1px); background-size: 22px 22px; min-width: 0 }
+.dz-svg { display: block; touch-action: none; user-select: none }
+.dz-overlay * { pointer-events: none }
+.dz-overlay .dz-h, .dz-overlay .dz-h *, .dz-overlay .dz-seghit { pointer-events: all }
+.dz-ol { fill: none; stroke: #A99BFF; stroke-width: 1.4; vector-effect: non-scaling-stroke }
+.dz-ol.thin { stroke-width: 1; stroke-dasharray: 4 3 }
+.dz-hdl { fill: #fff; stroke: #7b68e0; stroke-width: 1.4; vector-effect: non-scaling-stroke }
+.dz-hdl.lav { fill: #A99BFF; stroke: #fff }
+.dz-hit { fill: #000; fill-opacity: 0 }
+.dz-h.c-nw, .dz-h.c-se { cursor: nwse-resize } .dz-h.c-ne, .dz-h.c-sw { cursor: nesw-resize } .dz-h.c-n, .dz-h.c-s { cursor: ns-resize } .dz-h.c-e, .dz-h.c-w { cursor: ew-resize }
+.dz-h.rot { cursor: grab }
+.dz-anc { fill: #fff; stroke: #F2A65A; stroke-width: 1.6; vector-effect: non-scaling-stroke; cursor: move }
+.dz-anc.on { fill: #F2A65A; stroke: #fff }
+.dz-anc.close { fill: #6FE0C2; stroke: #fff }
+.dz-hh { fill: #A99BFF; stroke: #fff; stroke-width: 1.2; vector-effect: non-scaling-stroke }
+.dz-hline { stroke: #A99BFF; stroke-width: 1; vector-effect: non-scaling-stroke }
+.dz-seghit { fill: none; stroke: #000; stroke-opacity: 0; cursor: copy }
+.dz-hitline { fill: none; stroke: #000; stroke-opacity: 0; pointer-events: stroke }
+.dz-hitfill { fill: #000; fill-opacity: 0; pointer-events: all }
+.dz-locked, .dz-locked * { pointer-events: none }
+.dz-board-edge { fill: none; stroke: rgba(0, 0, 0, .22); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none }
+.dz-mq { fill: rgba(169, 155, 255, .12); stroke: #A99BFF; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke }
+.dz-tip { position: absolute; transform: translateX(-50%); background: #1d2025; border: 1px solid #3a3560; color: var(--lav); font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; pointer-events: none }
+.dz-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(23, 25, 29, .92); border: 1px solid #2e323a; color: var(--tx2); font-size: 12px; padding: 6px 12px; border-radius: 20px; display: flex; gap: 10px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto }
+.dz-chip { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #1d2025; border: 1px solid #5a4527; color: var(--tx); font-size: 12.5px; padding: 6px 6px 6px 12px; border-radius: 10px; display: flex; gap: 10px; align-items: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); white-space: nowrap }
+.dz-textedit { position: absolute; z-index: 3; background: rgba(255, 255, 255, .92); border: 1.5px solid var(--amber); border-radius: 4px; outline: none; resize: none; font-family: Inter, sans-serif; line-height: 1.25; padding: 2px 4px; overflow: hidden; white-space: pre }
+.dz-zoomfab { position: absolute; top: 10px; right: 10px; display: flex; gap: 1px; background: rgba(23, 25, 29, .9); border: 1px solid #2e323a; border-radius: 9px; padding: 2px }
+.dz-zoomfab button { min-width: 34px; height: 32px; color: var(--tx2); font-size: 13px; border-radius: 7px; font-variant-numeric: tabular-nums; padding: 0 4px }
+.dz-side { width: 286px; flex: 0 0 286px; background: #121417; border-left: 1px solid var(--line2); overflow-y: auto }
+.dz-sec { padding: 12px 14px; border-bottom: 1px solid var(--line2) }
+.dz-h3 { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .7px; color: var(--mut); margin-bottom: 8px }
+.dz-sub { margin: 10px 0 6px }
+.dz-unitnote { margin-top: 6px }
+.dz-grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.dz-num { display: flex; align-items: center; background: var(--field); border: 1px solid #2a2e35; border-radius: 7px; height: 30px; padding-left: 8px; gap: 6px; min-width: 0 }
+.dz-num:focus-within { border-color: #5a4527 }
+.dz-num span { color: var(--mut); font-size: 11px; white-space: nowrap }
+.dz-num input { flex: 1; min-width: 0; width: 100%; background: transparent; border: 0; color: var(--tx); outline: none; font-size: 12.5px; height: 100%; font-variant-numeric: tabular-nums }
+.dz-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap }
+.dz-row .dz-num { flex: 1 1 80px }
+.dz-sel { height: 30px; background: var(--field); border: 1px solid #2a2e35; border-radius: 7px; color: var(--tx); padding: 0 6px; font-size: 12.5px; flex: 1 1 90px; min-width: 0 }
+.dz-sel.full { width: 100%; margin-bottom: 6px }
+.dz-sw { display: flex; flex-wrap: wrap; gap: 5px }
+.dz-swb { width: 22px; height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); flex: 0 0 22px }
+.dz-swb.on { outline: 2px solid var(--amber); outline-offset: 1px }
+.dz-swb.none { background: linear-gradient(to top right, transparent 44%, #e0455a 44%, #e0455a 56%, transparent 56%), #f4f1ea }
+.dz-swb.custom { background: conic-gradient(#ff5a5a, #f5c400, #6fe0c2, #7db2ff, #a99bff, #ff8fa6, #ff5a5a); position: relative; overflow: hidden; cursor: pointer }
+.dz-swb.custom input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer }
+.dz-btns { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px }
+.dz-btns button, .dz-tg { height: 28px; padding: 0 10px; border-radius: 7px; background: var(--btn); border: 1px solid var(--btnline); font-size: 12px; color: var(--tx) }
+.dz-btns button:hover:not(:disabled), .dz-tg:hover { background: #2a2e36 }
+.dz-btns button:disabled { opacity: .4; cursor: default }
+.dz-btns button.danger { color: #ffb3c2; border-color: #5a2a37; background: #2a1a20 }
+.dz-tg.on { border-color: var(--amber); color: var(--amber) }
+.dz-icons { display: flex; gap: 4px; flex-wrap: wrap }
+.dz-icons button { width: 30px; height: 30px; border-radius: 7px; background: var(--btn); border: 1px solid var(--btnline); display: grid; place-items: center; color: var(--tx2) }
+.dz-icons button:hover:not(:disabled) { background: #2a2e36; color: #fff }
+.dz-icons button:disabled { opacity: .35 }
+.dz-wide { width: 100%; height: 30px; margin-top: 8px; border-radius: 7px; background: #2a2418; color: var(--amber); border: 1px solid #5a4527; font-weight: 600; font-size: 12.5px }
+.dz-wide:hover { filter: brightness(1.15) }
+.dz-range { flex: 1; accent-color: var(--amber) }
+.dz-val { width: 36px; text-align: right; color: var(--tx2); font-variant-numeric: tabular-nums }
+.dz-meas { font-size: 12.5px; margin-top: 8px; padding: 7px 9px; background: #1b1e23; border: 1px solid #262a31; border-radius: 7px; color: var(--tx2) }
+.dz-meas b { color: var(--amber) }
+.dz-field { margin-top: 8px; height: 30px; font-size: 12.5px }
+.dz-check { display: flex; gap: 8px; align-items: center; margin-top: 7px; font-size: 12.5px; color: var(--tx2); cursor: pointer }
+.dz-check input { accent-color: var(--amber); width: 15px; height: 15px }
+.dz .seg.sm button { flex: 1 }
+.dz-layers { display: flex; flex-direction: column; gap: 1px }
+.dz-layer { display: flex; align-items: center; gap: 4px; height: 30px; border-radius: 7px; padding-right: 4px; cursor: pointer; font-size: 12.5px; color: var(--tx2) }
+.dz-layer:hover { background: #1c1f24 }
+.dz-layer.on { background: #2a2418; color: var(--amber) }
+.dz-layer.hid .dz-lname { opacity: .45; text-decoration: line-through }
+.dz-lx { width: 14px; flex: 0 0 14px; color: var(--mut); font-size: 10px }
+.dz-lt { width: 18px; flex: 0 0 18px; color: var(--mut); text-align: center }
+.dz-lname { flex: 1; min-width: 0 }
+.dz-lname-in { flex: 1; min-width: 0; height: 24px; background: var(--field); border: 1px solid #5a4527; border-radius: 5px; color: var(--tx); padding: 0 6px; font-size: 12.5px; outline: none }
+.dz-lb { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 5px; display: grid; place-items: center; font-size: 12px; color: var(--mut); opacity: .55 }
+.dz-layer:hover .dz-lb, .dz-lb.act { opacity: 1 }
+.dz-lb:hover { background: #2a2e36 }
+
+/* phone / touch layout */
+.dz.phone .dz-top { height: 50px; flex-basis: 50px; padding: 0 8px; gap: 4px }
+.dz.phone .dz-cap { flex: 1; width: auto }
+.dz.phone .dz-ib { width: 38px; height: 38px; flex-basis: 38px; font-size: 18px }
+.dz-bottom { flex: 0 0 auto; background: #121417; border-top: 1px solid var(--line2); padding-bottom: env(safe-area-inset-bottom) }
+.dz-tools.phone { flex-direction: row; width: auto; flex: none; border-right: 0; padding: 6px 8px 4px; overflow-x: auto; overflow-y: hidden; gap: 4px; scrollbar-width: none }
+.dz-tools.phone::-webkit-scrollbar { display: none }
+.dz-tools.phone .dz-tool { width: 44px; height: 44px; flex: 0 0 44px }
+.dz-pbtns { display: flex; gap: 6px; padding: 2px 8px 8px }
+.dz-pbtns button { flex: 1; height: 36px; border-radius: 9px; background: var(--btn); border: 1px solid var(--btnline); font-weight: 600; font-size: 13px; color: var(--tx) }
+.dz.phone .dz-hint { bottom: 10px; font-size: 11.5px; white-space: normal; text-align: center; border-radius: 12px }
+.dz.phone .dz-chip { white-space: normal; width: calc(100% - 24px); justify-content: space-between }
+.dz-sheet .dz-sec { padding: 10px 2px }
+.dz-sheet .dz-num { height: 36px } .dz-sheet .dz-sel { height: 36px } .dz-sheet .dz-swb { width: 28px; height: 28px; flex-basis: 28px }
+.dz-sheet .dz-btns button, .dz-sheet .dz-tg { height: 34px; padding: 0 12px; font-size: 13px }
+.dz-sheet .dz-layer { height: 40px }
+.dz-sheet .dz-lb { opacity: 1; width: 32px; height: 32px; flex-basis: 32px }
+
+/* ---------- Design tab ---------- */
+.dt-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 18px; flex-wrap: wrap }
+.dt-head > div { flex: 1; min-width: 260px } .dt-head .h2 { margin-bottom: 4px } .dt-head p { max-width: 640px }
+.dt-search { width: 240px }
+.dt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px }
+.dt-card { padding: 0; overflow: hidden; text-align: left; display: flex; flex-direction: column; transition: border-color .15s }
+.dt-card:hover { border-color: #4a4032 }
+.dt-thumb { background: #f7f3ec; aspect-ratio: 16 / 10; padding: 10px; position: relative; display: flex; align-items: center; justify-content: center }
+.dt-thumb .gx-design-svg { width: 100%; height: 100%; aspect-ratio: auto !important }
+.dt-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #8a8375 }
+.dt-meta { padding: 10px 12px 12px; min-width: 0 }
+.dt-t { font-weight: 600; font-size: 13.5px; margin-bottom: 3px }
+.dt-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px }
+.pick-target { margin-bottom: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap } .pick-target b { color: var(--tx) }
+.pick-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin-top: 6px }
+@media (max-width: 760px) {
+  .dt-grid { grid-template-columns: 1fr 1fr; gap: 10px }
+  .dt-search { width: 100% }
+}

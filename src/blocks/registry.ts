@@ -4,6 +4,7 @@
 import type { Editor } from '@tiptap/core'
 import { bus } from '../lib/bus'
 import { markDivisionInsert } from './nodes'
+import { designNode, emptyScene } from '../design/model'
 
 export interface BlockDef { id: string; label: string; icon: string; hint: string; keywords: string; run: (e: Editor) => void }
 
@@ -22,6 +23,7 @@ export const BLOCKS: BlockDef[] = [
   { id: 'matrix', label: 'Decision matrix', icon: '▦', hint: 'Weighted criteria, auto winner', keywords: 'decision matrix score weight select', run: e => ins(e, { type: 'decisionMatrix' }) },
   { id: 'testlog', label: 'Test log', icon: '⌁', hint: 'Trials table + auto chart', keywords: 'test trials chart data log', run: e => ins(e, { type: 'testLog' }) },
   { id: 'image', label: 'Image', icon: '🖼', hint: 'Photo with annotations & caption', keywords: 'image photo picture figure', run: () => bus.emit('insert-image') },
+  { id: 'design', label: 'Design', icon: '✦', hint: 'Vector drawing: shapes, pen, dimensions', keywords: 'design draw drawing vector shape sketch diagram cad dimension svg pen bezier', run: e => { const n = designNode(emptyScene()); ins(e, n); setTimeout(() => bus.emit('design-edit', n.attrs.did), 60) } },
   { id: 'code', label: 'Code', icon: '{ }', hint: 'Python / C++ with highlighting', keywords: 'code python cpp program', run: e => e.chain().focus().setCodeBlock({ language: 'python' }).run() },
   { id: 'math', label: 'Math', icon: '∑', hint: 'KaTeX equation', keywords: 'math equation latex formula', run: e => ins(e, { type: 'mathBlock', attrs: { latex: '' } }) },
   { id: 'callout', label: 'Callout', icon: '⚑', hint: 'Highlighted note or result', keywords: 'callout note result warning box', run: e => e.chain().focus().insertContent({ type: 'callout', attrs: { kind: 'result' }, content: [{ type: 'paragraph' }] }).run() },

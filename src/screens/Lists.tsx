@@ -121,23 +121,3 @@ export function TemplatesScreen() {
     </>
   )
 }
-
-export function DesignScreen() {
-  return (
-    <>
-      <Topbar />
-      <div className="scroll"><div className="design-ph">
-        <div className="dp-art">
-          <svg viewBox="0 0 320 200" width="320" height="200">
-            <path d="M40 150 C 90 30, 170 30, 200 110 S 280 170, 290 60" fill="none" stroke="#A99BFF" strokeWidth="3" />
-            {[[40, 150], [90, 30], [170, 30], [200, 110], [280, 170], [290, 60]].map(([x, y], i) => <rect key={i} x={x - 5} y={y - 5} width="10" height="10" rx="2" fill={i % 3 === 0 ? '#F2A65A' : '#1A1D22'} stroke="#F2A65A" strokeWidth="2" />)}
-            <line x1="90" y1="30" x2="40" y2="150" stroke="#3a3f48" strokeDasharray="4 4" /><line x1="170" y1="30" x2="200" y2="110" stroke="#3a3f48" strokeDasharray="4 4" />
-          </svg>
-        </div>
-        <span className="soon big">Later</span>
-        <h2 className="h2">Design tools are coming</h2>
-        <p className="muted">Vector shapes with editable points, so you can draw mechanisms, field paths and logos right inside a notebook page. It will drop into pages as a new block, next to images and decision matrices.</p>
-      </div></div>
-    </>
-  )
-}

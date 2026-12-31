@@ -14,21 +14,22 @@ import { pickBackupFile } from './lib/native'
 import { useBack } from './lib/back'
 import Home from './screens/Home'
 import EditorScreen from './editor/EditorScreen'
-import { NotebooksScreen, AllPagesScreen, TemplatesScreen, DesignScreen } from './screens/Lists'
+import { NotebooksScreen, AllPagesScreen, TemplatesScreen } from './screens/Lists'
+import { DesignScreen } from './screens/Design'
 import SettingsScreen from './screens/Settings'
 import PrintStudio from './print/PrintStudio'
 import { AuthScreen, JoinScreen, MigrateModal, TeamScreen } from './screens/Account'
 import { useCloud, setActiveTeam, teamName, cloud } from './lib/cloud'
 import { getKV } from './db'
 
-const NAV = [
+const NAV: { id: string; icon: string; label: string; later?: boolean; short?: string; desk?: boolean }[] = [
   { id: '', icon: '⌂', label: 'Home' },
   { id: 'notebooks', icon: '▤', label: 'Notebooks' },
-  { id: 'pages', icon: '❏', label: 'All pages' },
-  { id: 'templates', icon: '◫', label: 'Templates' },
-  { id: 'print', icon: '⎙', label: 'Print Studio' },
+  { id: 'pages', icon: '❏', label: 'All pages', short: 'Pages' },
+  { id: 'templates', icon: '◫', label: 'Templates', desk: true },
+  { id: 'print', icon: '⎙', label: 'Print Studio', short: 'Print' },
   { id: 'team', icon: '⚑', label: 'Team' },
-  { id: 'design', icon: '✦', label: 'Design', later: true },
+  { id: 'design', icon: '✦', label: 'Design' },
 ]
 
 /** Notebooks the sidebar/lists show: this device's, my personal synced ones, and the selected team's. */
@@ -70,7 +71,7 @@ function Sidebar({ active, activeNb }: { active: string; activeNb?: string }) {
     <aside className="side">
       <div className="logo" onClick={() => go('')}><div className="mk">G</div><span>Graphite</span></div>
       {NAV.map(n => (
-        <a key={n.id} href={'#/' + n.id} className={`nav ${active === n.id ? 'on' : ''}`}><i>{n.icon}</i>{n.label}{n.later && <span className="soon">Later</span>}</a>
+        <a key={n.id} href={'#/' + n.id} className={`nav ${active === n.id ? 'on' : ''} ${n.desk ? 'hide-m' : ''}`}><i>{n.icon}</i>{n.short ? <><span className="hide-m">{n.label}</span><span className="show-m">{n.short}</span></> : n.label}{n.later && <span className="soon">Later</span>}</a>
       ))}
       <div className="sh">Notebooks <button className="ib sm" title="New notebook" onClick={() => bus.emit('new-notebook')}>＋</button></div>
       <TeamSwitch />

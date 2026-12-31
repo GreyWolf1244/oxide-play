@@ -5,6 +5,8 @@ import React, { type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/core'
 import { lowlight } from '../lib/highlight'
 import { MatrixView, TestLogView, FigureImage, MathRender, SignatureView, DivisionView } from '../blocks/views'
+import { DesignSVG } from '../design/render'
+import { normScene, sceneText } from '../design/model'
 
 export interface RenderCtx {
   imgMax?: number
@@ -16,7 +18,7 @@ export interface RenderCtx {
 export function figureNumbers(doc: JSONContent) {
   const m = new WeakMap<object, number>()
   let n = 0
-  const walk = (x: JSONContent) => { if (x.type === 'figure') m.set(x, ++n); x.content?.forEach(walk) }
+  const walk = (x: JSONContent) => { if (x.type === 'figure' || x.type === 'design') m.set(x, ++n); x.content?.forEach(walk) }
   walk(doc)
   return m
 }
@@ -89,6 +91,17 @@ export function StaticNode({ node, ctx, k = 'n' }: { node: JSONContent; ctx: Ren
     case 'mathBlock': return <div className="gx-node"><MathRender latex={a.latex} /></div>
     case 'signature': return <div className="gx-node"><SignatureView attrs={a as any} /></div>
     case 'division': return <div className="gx-node gx-divnode"><DivisionView attrs={a as any} /></div>
+    case 'design': {
+      const n = ctx.figNos?.get(node) || 0
+      return (
+        <div className="gx-node gx-figure gx-design">
+          <div className="gx-figbox" style={{ width: `${a.width || 100}%` }}>
+            <DesignSVG scene={normScene(a.scene)} pre="p" />
+            <div className="gx-caption"><span className="gx-fignum-s">Fig {ctx.entryNo ?? ''}.{n}</span>{a.caption ? <span> · {a.caption}</span> : null}</div>
+          </div>
+        </div>
+      )
+    }
     case 'figure': {
       const n = ctx.figNos?.get(node) || 0
       return (
@@ -113,6 +126,7 @@ export function docText(doc: JSONContent): string {
     if (n.type === 'decisionMatrix') out.push(a.title, ...(a.criteria || []).map((c: any) => c.name), ...(a.options || []).map((o: any) => o.name))
     if (n.type === 'testLog') out.push(a.title, a.metric, ...(a.series || []).map((s: any) => s.name))
     if (n.type === 'figure' && a.caption) out.push(a.caption)
+    if (n.type === 'design') out.push(a.caption || '', ...sceneText(a.scene), '\n')
     if (n.type === 'mathBlock') out.push(a.latex)
     if (n.type === 'division' && a.name) out.push(a.name, '\n')
     n.content?.forEach(walk)
