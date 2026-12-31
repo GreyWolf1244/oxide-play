@@ -2,9 +2,11 @@
 
 A local-first engineering notebook for VEX team **56721K** (robot **Ridge**). Notebooks → sections → entries on real paper pages, rich engineering blocks, and a Print Studio with full control over what prints and how.
 
-**Live:** https://greywolf1244.github.io/oxide-play/graphite/
+**Live:** https://ctrlaltdelete1244.github.io/graphite/
 
-Source is on branch `graphite-src` of GreyWolf1244/oxide-play; the built app is published into the `graphite/` folder of the `gh-pages` branch (alongside the other sites there).
+Source: https://github.com/ctrlaltdelete1244/graphite (branch `main`). Every push to `main` builds with `BASE=/graphite/` and deploys to GitHub Pages through Actions (`.github/workflows/pages.yml`: upload-pages-artifact + deploy-pages).
+
+The old address https://greywolf1244.github.io/oxide-play/graphite/ (branch `graphite-src` of GreyWolf1244/oxide-play, published into the `graphite/` folder of its `gh-pages`) keeps working but shows a dismissible "Graphite moved" banner (`src/components/Moved.tsx`). There is no automatic redirect because IndexedDB is per-origin: device-only notebooks have to be exported (Settings → Backup) there and imported at the new address; signed-in notebooks sync by themselves.
 
 Everything is stored in the browser (IndexedDB) on the device you use, and, when you sign in, notebooks you put in your account or a team also sync through Supabase. Use **Settings → Backup** to download a `.graphite` file (all notebooks, images, templates, presets) and **Import** to restore it.
 
@@ -41,7 +43,7 @@ npm install
 npm run dev      # local dev server
 npm run build    # type-check + production build into dist/
 ```
-Pushing to `graphite-src` runs `.github/workflows/deploy.yml`, which builds with base `/oxide-play/graphite/` and replaces only the `graphite/` folder on `gh-pages`. Hash routing, so no server rewrites are needed.
+Pushing to `main` of ctrlaltdelete1244/graphite runs `.github/workflows/pages.yml` (build with `BASE=/graphite/`, deploy to Pages). Hash routing, so no server rewrites are needed.
 
 ## Architecture
 - `src/db.ts`: Dexie schema (notebooks, sections, entries, snapshots, assets, heroes, templates, presets, kv).

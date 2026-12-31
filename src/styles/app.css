@@ -522,3 +522,13 @@ html.native body { -webkit-tap-highlight-color: transparent; user-select: none }
   .show-m-b { display: inline-flex; align-self: flex-start }
   .team-head .join-mk { width: 44px; height: 44px; flex-basis: 44px }
 }
+
+/* ------- old address: "Graphite moved" banner ------- */
+.moved { position: fixed; top: 0; left: 0; right: 0; z-index: 300; display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #2a2418; border-bottom: 1px solid #5a4527; color: var(--tx); font-size: 13px; line-height: 1.4 }
+.moved-t { flex: 1; min-width: 0 } .moved-t b { font-weight: 650 } .moved-t span { color: var(--tx2) }
+.moved a:not(.btn) { color: var(--amber); text-decoration: underline }
+.app { margin-top: var(--moved-h, 0px); height: calc(100vh - var(--moved-h, 0px)) }
+@media (max-width: 760px) {
+  .app { height: calc(100dvh - var(--moved-h, 0px)) }
+  .moved { flex-wrap: wrap; font-size: 12.5px; gap: 8px } .moved .btn { order: 3 }
+}

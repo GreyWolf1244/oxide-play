@@ -5,10 +5,11 @@ import './styles/app.css'
 import './styles/paper.css'
 import './styles/design.css'
 import App from './App'
+import { MovedBanner } from './components/Moved'
 import { initNative } from './lib/native'
 import { initCloud } from './lib/cloud'
 
 initNative()
 initCloud()
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><MovedBanner /><App /></React.StrictMode>)

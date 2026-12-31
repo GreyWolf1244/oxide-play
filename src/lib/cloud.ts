@@ -102,7 +102,7 @@ export async function setName(name: string) {
   await setKV('name', n)
   set({ profile: state.profile ? { ...state.profile, name: n } : state.profile })
 }
-const HOSTED = 'https://greywolf1244.github.io/oxide-play/graphite/'
+const HOSTED = 'https://ctrlaltdelete1244.github.io/graphite/'
 function appUrl() {
   // web: this page; Android app (https://localhost, no port): the hosted site, since email links open in a browser
   const native = location.hostname === 'localhost' && !location.port
