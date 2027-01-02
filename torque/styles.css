@@ -1017,3 +1017,35 @@ kbd { font-family: inherit; font-size: calc(10.5px * var(--text-scale, 1)); font
   .prefs-row:has(.pswatches) .pc { width: auto; }
   .prefs-foot { margin: 14px -12px 0; padding-left: 16px; padding-right: 16px; }
 }
+
+/* ===== Graphite notebook link (Jan 2027) ===== */
+.gchip { gap: 5px; }
+.gchip svg { flex: none; }
+.gchip-filed { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+.gchip-pending { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.gchip-queued { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+a.gchip-link { text-decoration: none; cursor: pointer; transition: filter .15s ease, transform .1s ease; }
+a.gchip-link:hover { filter: brightness(1.08); text-decoration: underline; text-underline-offset: 2px; }
+a.gchip-link:active { transform: scale(.96); }
+.gmeta:empty, .gslot:empty { display: none; }
+.gslot { margin-top: 10px; }
+.graphite-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.graphite-row .gsend { height: 26px; padding: 0 8px; }
+.status-cell { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gcard-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px 28px; align-items: start; }
+.gcard-info strong { display: block; font-size: calc(14px * var(--text-scale, 1)); color: var(--text); margin-bottom: 4px; }
+.gcard-info p { margin: 0 0 8px; color: var(--text-2); font-size: calc(13px * var(--text-scale, 1)); line-height: 1.5; }
+.gcard-info a { color: var(--accent); }
+.gcard-help { font-size: calc(12px * var(--text-scale, 1)) !important; color: var(--text-3) !important; }
+.gform .field { display: flex; flex-direction: column; gap: 6px; }
+.gkey { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.gline { font-size: calc(12.5px * var(--text-scale, 1)); color: var(--text-3); margin: 8px 0 2px; line-height: 1.45; display: flex; gap: 6px; align-items: flex-start; }
+.gline.ok { color: var(--ok); }
+.gline.err { color: var(--danger); }
+.gline.warn { color: var(--warn); }
+.gs-off { color: var(--text-3); }
+@media (max-width: 860px) {
+  .gcard-body { grid-template-columns: 1fr; gap: 14px; }
+  .gform .form-actions { flex-wrap: wrap; }
+}
+.gchip-failed { color: var(--danger); background: var(--danger-soft); border-color: transparent; }

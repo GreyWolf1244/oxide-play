@@ -129,6 +129,12 @@ function seedDemo() {
 
 function createDemoBackend(reason) {
   const db = seedDemo();
+  // Graphite link: connected by default in demo (fake, no network). ?gnet=1 is a test hook that starts
+  // disconnected (or with localStorage 'torque-graphite-testcfg') and makes real, mockable calls.
+  const gnet = new URLSearchParams(location.search).get("gnet") === "1";
+  let testCfg = null; try { testCfg = JSON.parse(localStorage.getItem("torque-graphite-testcfg") || "null"); } catch (_) {}
+  db.integrations = gnet ? (testCfg ? { graphite: { name: "graphite", config: testCfg } } : {})
+    : { graphite: { name: "graphite", config: { key: "gtk_demo_56721k", connected_at: hoursAgo(72), label: "Ridge notebook" } } };
   const listeners = new Set();
   const authListeners = new Set();
   const emit = (table) => listeners.forEach((fn) => fn(table));
@@ -313,6 +319,10 @@ function createDemoBackend(reason) {
     async deleteAnnouncement(id) { needAdmin(); db.announcements = db.announcements.filter((x) => x.id !== id); emit("announcements"); },
     async addEvent(e) { needAdmin(); const ev = { id: uid(), location: "", notes: "", ...e }; db.events.push(ev); emit("events"); return clone(ev); },
     async deleteEvent(id) { needAdmin(); db.events = db.events.filter((x) => x.id !== id); emit("events"); },
+    /* ---------- Integrations (demo; same rules as graphite.sql) ---------- */
+    async getIntegration(name) { if (!isAppr()) return null; const r = db.integrations[name]; return r ? clone(r.config) : null; },
+    async saveIntegration(name, config) { needAdmin(); db.integrations[name] = { name, config: clone(config), updated_by: db.sessionUserId, updated_at: nowIso() }; },
+    async deleteIntegration(name) { needAdmin(); delete db.integrations[name]; },
     /* ---------- Chat (demo) ---------- */
     async listMessages() {
       if (!isAppr()) return [];
@@ -593,6 +603,17 @@ function createSupabaseBackend(sb, recoveryFromUrl) {
     async deleteAnnouncement(id) { unwrap(await sb.from("announcements").delete().eq("id", id)); },
     async addEvent(e) { return unwrap(await sb.from("events").insert(e).select().single()); },
     async deleteEvent(id) { unwrap(await sb.from("events").delete().eq("id", id)); },
+    /* ---------- Integrations (graphite.sql) ---------- */
+    async getIntegration(name) {
+      const { data, error } = await sb.from("app_integrations").select("config").eq("name", name).maybeSingle();
+      if (error) { if (isSetupError(error)) return null; throw new Error(error.message || "Request failed"); }
+      return data ? data.config : null;
+    },
+    async saveIntegration(name, config) {
+      const rows = unwrap(await sb.from("app_integrations").upsert({ name, config }, { onConflict: "name" }).select("name"));
+      if (!rows || !rows.length) throw new Error("Only the team admin can change integrations.");
+    },
+    async deleteIntegration(name) { unwrap(await sb.from("app_integrations").delete().eq("name", name)); },
     /* ---------- Chat ---------- */
     async listMessages() {
       const rows = unwrapRaw(await sb.from("messages").select("*").order("created_at", { ascending: false }).limit(CHAT_HISTORY));

@@ -2,7 +2,8 @@
 import { createBackend, localDateStr, REACTIONS, VAULT_MAX_BYTES, VAULT_FILES_PER_MESSAGE, ONCE_WINDOW_MS, isSetupError } from "./data.js";
 import { playIntro, prefersReducedMotion } from "./intro.js";
 import { mountCalculator, moveIndicator } from "./calc.js";
-import { ADMIN_EMAIL, TEAM_NAME } from "./config.js";
+import { ADMIN_EMAIL, TEAM_NAME, GRAPHITE_APP_URL } from "./config.js";
+import { createGraphite, mapPriority } from "./graphite.js";
 import { prefs, setPref, resetPrefs, onPrefsChange, hour12, osReducedMotion } from "./prefs.js";
 
 /* ==========================================================
@@ -45,6 +46,8 @@ const ICON = {
   download: (s) => svg('<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 18v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>', s),
   lock: (s) => svg('<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>', s),
   sliders: (s) => svg('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', s),
+  notebook: (s) => svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3.5 7H6M3.5 12H6M3.5 17H6M10 8h5M10 12h5"/>', s),
+  ext: (s) => svg('<path d="M7 17 17 7M9 7h8v8"/>', s, 2.2),
   arrowDown: (s) => svg('<path d="M12 5v14M6 13l6 6 6-6"/>', s),
   spinner: (s = 16) => `<svg class="spin" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>`,
 };
@@ -260,6 +263,7 @@ const S = {
   typing: null,
   typingSentAt: 0,
   typingStopT: null,
+  graphite: null, // Torque -> Graphite notebook link (js/graphite.js)
 };
 const root = () => $("#root");
 const isDemo = () => S.backend && S.backend.mode === "demo";
@@ -291,6 +295,7 @@ async function boot() {
   root().innerHTML = `<div class="boot">${ICON.spinner(22)}</div>`;
   S.backend = await createBackend();
   if (isDemo()) console.info("[Torque] Demo mode:", S.backend.reason);
+  S.graphite = createGraphite({ backend: S.backend, demo: isDemo() && !gnetHook(), onChange: paintGraphite });
   S.backend.onAuthChange((evt) => {
     // Sign-in is routed explicitly by the auth form; here we only react to sign-out
     // (including sign-out from another tab or an expired session).
@@ -712,6 +717,9 @@ async function enterApp() {
   S.bannerDismissed = false;
   await loadAll();
   if (S.backend.isRecovery && S.backend.isRecovery()) return renderSetPassword();
+  await S.graphite.load();
+  seedGraphiteDemo();
+  const deep = takeDeepLink();
   computeChanges();
   renderShell();
   renderView(false);
@@ -729,6 +737,8 @@ async function enterApp() {
       ];
   S.backend.touchLastSeen().catch((e) => console.warn("last_seen_at update failed", e));
   startLive();
+  graphiteAfterLoad(true);
+  if (deep) { revealDashboard(); showDeepLink(deep); return; }
   if (!prefs().intro) { revealDashboard(); return; }
   await playIntro({
     el: $("#intro"),
@@ -759,12 +769,14 @@ async function refetch() {
     if (p && p.status !== "approved") { S.profile = p; return route(); }
     if (p) S.profile = { ...S.profile, ...p, last_seen_at: S.profile.last_seen_at };
     await loadAll();
+    if (S.graphite && !S.graphite.loaded) await S.graphite.load();
     const fresh = detectLiveChanges();
     if (fresh && S.view === "home" && !S.viewAsId) { S.bannerDismissed = false; toast(fresh === 1 ? "An assignment just changed" : `${fresh} assignments just changed`); }
     refreshChrome();
     refreshRegions();
     syncNameLabels();
     if (S.view === "chat") renderChatLog();
+    graphiteAfterLoad(false);
   } catch (err) { console.warn("[Torque] refetch failed", err); }
 }
 function startLive() {
@@ -868,6 +880,7 @@ function taskCardHtml(t) {
           <span class="chip">${esc(t.category || "Other")}</span>
           ${t.status === "in_progress" ? `<span class="chip status-chip status-in_progress">In progress</span>` : ""}
           ${byOther ? `<span class="by-line">by ${esc(firstName(byOther))}</span>` : ""}
+          <span class="gmeta" data-gmeta="${esc(t.id)}">${graphiteMetaHtml(t)}</span>
         </span>
       </span>
       <span class="task-right"><span class="chev">${ICON.chev(18)}</span></span>
@@ -882,6 +895,7 @@ function taskCardHtml(t) {
           </div>
           <span class="stamp">${t.priority === "high" ? "High priority · " : ""}${t.status_updated_at ? "Status updated " + timeAgo(t.status_updated_at) : "Assigned " + timeAgo(t.created_at)}</span>
         </div>
+        <div class="gslot" data-gslot="${esc(t.id)}">${graphiteSlotHtml(t)}</div>
         ${byOther ? `<div class="assigned-by" data-assigned-by>${avatar(byOther, "avatar-xs", profileById(t.created_by)?.avatar_url, t.created_by)}<span>Assigned by <strong>${esc(byOther)}</strong></span></div>` : ""}
         ${canManageTask(t) ? `<div class="task-manage"><button class="btn btn-sm" data-edit="${esc(t.id)}">${ICON.edit(14)} Edit</button><button class="btn btn-sm btn-ghost btn-danger" data-del="${esc(t.id)}">${ICON.trash(14)} Delete</button></div>` : ""}
       </div>
@@ -1139,8 +1153,10 @@ async function setStatus(card, status, btn) {
     if (ck && !reduced()) ck.animate([{ transform: "scale(.6)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 420, easing: EASE });
   }
   try {
-    await S.backend.updateTaskStatus(id, status);
+    const row = await S.backend.updateTaskStatus(id, status);
+    if (row && row.completed_at !== undefined) t.completed_at = row.completed_at;
     if (status === "done") toast("Nice — marked done");
+    if (status === "done" && prev.status !== "done") autoSendToGraphite(t);
   } catch (err) {
     Object.assign(t, prev);
     toast(err.message || "Couldn't update status", "err");
@@ -1299,7 +1315,7 @@ function allTasksRegion() {
         <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:calc(11.5px * var(--text-scale, 1));color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.created_by && t.created_by !== S.profile.id ? " · by " + esc(firstName(creatorName(t))) : ""}</span></td>
         <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url, t.assignee_id)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
-        <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
+        <td><span class="status-cell"><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span><span data-gchip="${esc(t.id)}">${graphiteTableChip(t)}</span></span></td>
         <td class="hide-m"><span style="display:inline-flex;align-items:center;gap:6px"><span class="dot dot-${t.priority}"></span>${PRIORITY_LABEL[t.priority]}</span></td>
         <td><div class="row-actions"><button class="icon-btn" data-edit="${esc(t.id)}" aria-label="Edit">${ICON.edit(15)}</button><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Delete" style="color:var(--danger)">${ICON.trash(15)}</button></div></td>
       </tr>`;
@@ -1354,6 +1370,7 @@ function teamHtml() {
           </div>
         </section>
       </div>
+      ${integrationsCardHtml()}
       <section class="card span-2" data-stagger>
         <div class="card-head">${ICON.list(16)}<h2>All tasks</h2>
           <div class="right filters">
@@ -1379,6 +1396,7 @@ async function onContentClick(e) {
   if (S.view === "home" && onHomeClick(e)) return;
   if ((S.view === "chat" || S.view === "vault") && onChatVaultClick(e)) return;
   const t = e.target;
+  if (onGraphiteClick(e)) return;
   // Task actions work in every view; permissions are checked inside (admin or the task's creator).
   if (t.closest("[data-new-task]")) return openNewTask();
   const edit = t.closest("[data-edit]");
@@ -1468,6 +1486,7 @@ async function onContentSubmit(e) {
   const f = e.target;
   if (!f.matches("form")) return;
   e.preventDefault();
+  if (f.matches("[data-graphite-form]")) return graphiteSaveFlow(f);
   const btn = $('button[type="submit"]', f);
   const errEl = $("[data-err]", f);
   if (errEl) errEl.textContent = "";
@@ -1880,7 +1899,7 @@ function assignedRegion() {
         <td class="title-cell"><span>${esc(t.title)}</span><span style="font-size:calc(11.5px * var(--text-scale, 1));color:var(--text-3);font-weight:400">${esc(t.category || "Other")}${t.priority === "high" ? " · High priority" : ""}</span></td>
         <td><span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap" data-assignee>${avatar(nm, "avatar-sm", profileById(t.assignee_id)?.avatar_url, t.assignee_id)}${esc(firstName(nm))}</span></td>
         <td class="hide-m"><span class="${t.status === "done" ? "" : due.cls}" style="white-space:nowrap">${esc(t.due_date ? due.text.replace(/^Due /, "") : "—")}</span></td>
-        <td><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span></td>
+        <td><span class="status-cell"><span class="chip status-chip status-${t.status}">${STATUS_LABEL[t.status]}</span><span data-gchip="${esc(t.id)}">${graphiteTableChip(t)}</span></span></td>
         <td><div class="row-actions"><button class="icon-btn" data-edit="${esc(t.id)}" aria-label="Edit">${ICON.edit(15)}</button><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Delete" style="color:var(--danger)">${ICON.trash(15)}</button></div></td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
@@ -1929,9 +1948,11 @@ function openEditTask(id) {
       const btn = $('button[type="submit"]', f);
       try {
         const v = readTaskForm(f, true);
+        const wasDone = t.status === "done";
         setBusy(btn, true, "Saving…");
         const row = await S.backend.updateTask(id, v);
         Object.assign(t, row || v);
+        if (!wasDone && t.status === "done") { if (!t.completed_at) t.completed_at = new Date().toISOString(); autoSendToGraphite(t); }
         S.known.set(t.id, t.edited_at);
         toast("Task updated");
         close();
@@ -1942,6 +1963,223 @@ function openEditTask(id) {
   });
 }
 
+
+/* ==========================================================
+   Graphite notebook link (finished tasks -> Graphite Inbox)
+   ========================================================== */
+const gnetHook = () => new URLSearchParams(location.search).get("gnet") === "1";
+const graphiteOn = () => !!(S.graphite && S.graphite.connected);
+const taskUrl = (id) => `${location.origin}${location.pathname}?task=${encodeURIComponent(id)}`;
+// What Graphite gets: display names only, never emails.
+function graphitePayload(t) {
+  const assignee = t.assignee_id ? profileById(t.assignee_id) : null;
+  return {
+    id: String(t.id),
+    title: t.title || "Untitled task",
+    description: t.description ? t.description : null,
+    priority: mapPriority(t.priority),
+    due_date: t.due_date || null,
+    finished_at: t.completed_at || t.status_updated_at || new Date().toISOString(),
+    assignees: assignee ? [displayName(assignee)] : [],
+    assigned_by: t.created_by && profileById(t.created_by) ? displayName(profileById(t.created_by)) : null,
+    finished_by: S.profile ? displayName(S.profile) : null,
+    torque_url: taskUrl(t.id),
+  };
+}
+function autoSendToGraphite(t) {
+  if (!graphiteOn() || !t || t.status !== "done") return;
+  S.graphite.send(graphitePayload(t)).catch(() => {}); // queued for retry inside
+}
+async function manualSendToGraphite(id, btn) {
+  const t = S.tasks.find((x) => x.id === id);
+  if (!t || !graphiteOn()) return;
+  if (btn) setBusy(btn, true, "Sending…");
+  try {
+    await S.graphite.send(graphitePayload(t), { force: true });
+    toast("Sent to the Graphite inbox");
+  } catch (err) {
+    toast(err.kind === "key" ? "Graphite rejected the team's key (invalid key). Ask the admin to reconnect." : err.retryable ? "Couldn't reach Graphite. It'll retry automatically." : err.message, "err");
+  } finally { if (btn && btn.isConnected) setBusy(btn, false); paintGraphite(); }
+}
+const gQueued = (id) => S.graphite && S.graphite.queued().some((q) => q.id === id);
+function graphiteMetaHtml(t) {
+  if (!graphiteOn() || t.status !== "done") return "";
+  const s = S.graphite.statusOf(t.id);
+  if (s && s.status === "filed") return `<span class="chip gchip gchip-filed">${ICON.notebook(12)}In notebook</span>`;
+  if (s && s.status === "pending") return `<span class="chip gchip gchip-pending">${ICON.notebook(12)}In inbox</span>`;
+  return "";
+}
+function graphiteSlotHtml(t) {
+  if (!graphiteOn() || t.status !== "done") return "";
+  const s = S.graphite.statusOf(t.id);
+  let chip = "";
+  if (S.graphite.isSending(t.id)) chip = `<span class="chip gchip">${ICON.spinner(12)}Sending to Graphite…</span>`;
+  else if (s && s.status === "filed") chip = s.entry_url ? `<a class="chip gchip gchip-filed gchip-link" href="${esc(s.entry_url)}" target="_blank" rel="noopener" data-glink>${ICON.notebook(12)}In notebook ${ICON.ext(11)}</a>` : `<span class="chip gchip gchip-filed">${ICON.notebook(12)}In notebook</span>`;
+  else if (s && s.status === "pending") chip = `<span class="chip gchip gchip-pending">${ICON.notebook(12)}In Graphite inbox</span>`;
+  else if (gQueued(t.id)) chip = `<span class="chip gchip gchip-queued">${ICON.clock(12)}Waiting to send to Graphite</span>`;
+  else if (S.graphite.failedOf(t.id)) chip = `<span class="chip gchip gchip-failed" title="${esc(S.graphite.failedOf(t.id).reason)}">${ICON.alert(12)}Not sent to Graphite</span>`;
+  const sent = s && (s.status === "filed" || s.status === "pending");
+  const btn = S.graphite.isSending(t.id) ? "" : `<button class="btn btn-sm btn-ghost gsend" data-gsend="${esc(t.id)}" title="${sent ? "Send another copy to the Graphite inbox" : "Send this task to the Graphite inbox"}">${ICON.send(13)} ${sent ? "Send again" : "Send to notebook"}</button>`;
+  return `<div class="graphite-row">${chip}${btn}</div>`;
+}
+function graphiteTableChip(t) {
+  if (!graphiteOn() || t.status !== "done") return "";
+  const s = S.graphite.statusOf(t.id);
+  if (s && s.status === "filed") return s.entry_url ? `<a class="chip gchip gchip-filed gchip-link" href="${esc(s.entry_url)}" target="_blank" rel="noopener" data-glink title="Open in Graphite">${ICON.notebook(12)}Notebook ${ICON.ext(10)}</a>` : `<span class="chip gchip gchip-filed">${ICON.notebook(12)}Notebook</span>`;
+  if (s && s.status === "pending") return `<span class="chip gchip gchip-pending" title="In the Graphite inbox">${ICON.notebook(12)}Inbox</span>`;
+  return "";
+}
+// Repaint only the Graphite bits, so cards mid-animation and open forms keep their state.
+function paintGraphite() {
+  const byId = (id) => S.tasks.find((x) => x.id === id);
+  $$("[data-gmeta]").forEach((el) => { const t = byId(el.dataset.gmeta); if (t) el.innerHTML = graphiteMetaHtml(t); });
+  $$("[data-gslot]").forEach((el) => { const t = byId(el.dataset.gslot); if (t) el.innerHTML = graphiteSlotHtml(t); });
+  $$("[data-gchip]").forEach((el) => { const t = byId(el.dataset.gchip); if (t) el.innerHTML = graphiteTableChip(t); });
+  const gs = $("[data-region=gstatus]"); if (gs) gs.innerHTML = gStatusChip();
+  const gl = $("[data-gline][data-gdefault]"); if (gl) { gl.innerHTML = gDefaultLine(); gl.classList.toggle("err", !!(S.graphite && S.graphite.keyBad)); }
+}
+function graphiteAfterLoad(first) {
+  if (!graphiteOn()) { paintGraphite(); return; }
+  if (first) S.graphite.flushQueue();
+  const ids = S.tasks.filter((t) => t.status === "done")
+    .sort((a, b) => String(b.completed_at || "").localeCompare(String(a.completed_at || "")))
+    .slice(0, 100).map((t) => t.id);
+  S.graphite.refreshStatuses(ids);
+  paintGraphite();
+}
+function seedGraphiteDemo() {
+  if (!isDemo() || gnetHook() || S.graphite.statusOf("__seeded")) return;
+  const find = (title) => S.tasks.find((t) => t.title === title);
+  const filed = find("Update wiring diagram"), pending = find("Inventory spare motors");
+  if (filed) S.graphite.seedDemo(filed.id, "filed", "#graphite-demo-entry");
+  if (pending) S.graphite.seedDemo(pending.id, "pending", null);
+  S.graphite.seedDemo("__seeded", "none", null);
+}
+function onGraphiteClick(e) {
+  const send = e.target.closest("[data-gsend]");
+  if (send) { manualSendToGraphite(send.dataset.gsend, send); return true; }
+  const link = e.target.closest("[data-glink]");
+  if (link && link.getAttribute("href") === "#graphite-demo-entry") { e.preventDefault(); toast("Demo: this opens the filed entry in Graphite"); return true; }
+  if (link) return true; // let the browser open it
+  if (e.target.closest("[data-gtest]")) { graphiteTestFlow(e.target.closest("[data-gtest]")); return true; }
+  if (e.target.closest("[data-gdisconnect]")) { graphiteDisconnectFlow(); return true; }
+  return false;
+}
+
+/* ---- Deep link: ?task=<id> opens that task ---- */
+function takeDeepLink() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("task");
+  if (!id) return null;
+  params.delete("task");
+  const q = params.toString();
+  history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
+  const t = S.tasks.find((x) => x.id === id);
+  if (!t) return { id, where: "missing" };
+  S.viewAsId = null;
+  if (t.assignee_id === S.profile.id) { S.view = "home"; S.openTaskId = id; return { id, where: "home" }; }
+  if (t.created_by === S.profile.id) { S.view = "assigned"; return { id, where: "row" }; }
+  if (isAdmin()) { S.view = "team"; return { id, where: "row" }; }
+  return { id, where: "missing" };
+}
+function showDeepLink(d) {
+  if (d.where === "missing") { toast("That task isn't on your list (it may have been deleted).", "err"); return; }
+  setTimeout(() => {
+    const el = d.where === "home" ? $(`.task[data-id="${CSS.escape(d.id)}"]`) : $(`tr[data-tid="${CSS.escape(d.id)}"]`);
+    if (!el) return;
+    if (d.where === "home") placeSeg(el, false);
+    el.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    if (d.where === "row") rowFlash(`tr[data-tid="${CSS.escape(d.id)}"]`);
+    else if (!reduced()) el.animate([{ boxShadow: "0 0 0 3px var(--accent-soft)" }, { boxShadow: "0 0 0 0 transparent" }], { duration: 1600, easing: "ease-out" });
+  }, 450);
+}
+
+/* ---- Admin: Integrations > Graphite ---- */
+const maskKey = (k) => (k ? `${k.slice(0, 4)}…${k.slice(-4)}` : "");
+Object.assign(REGIONS, { gstatus: () => gStatusChip() });
+function gStatusChip() {
+  if (!S.graphite) return "";
+  if (!S.graphite.connected) return `<span class="chip status-chip gs-off">Not connected</span>`;
+  if (S.graphite.keyBad) return `<span class="chip status-chip status-denied">Key rejected</span>`;
+  return `<span class="chip status-chip status-done">Connected</span>`;
+}
+function gDefaultLine() {
+  const c = S.graphite && S.graphite.config;
+  if (!c || !c.key) return "Not connected. Paste a key from Graphite to start sending finished tasks.";
+  if (S.graphite.keyBad) return `Graphite says “invalid key” for ${esc(maskKey(c.key))}: it was revoked or mistyped. Generate a new Torque key in Graphite and paste it here.`;
+  const since = c.connected_at ? new Date(c.connected_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  return `Connected${c.label ? ` to ${esc(c.label)}` : ""}${since ? ` since ${since}` : ""} with key ${esc(maskKey(c.key))}. Finished tasks go to the Graphite inbox.`;
+}
+function integrationsCardHtml() {
+  if (!adminView() || !S.graphite) return "";
+  const on = S.graphite.connected;
+  return `
+      <section class="card span-2 gcard" data-stagger data-graphite-card>
+        <div class="card-head">${ICON.notebook(16)}<h2>Integrations</h2><span class="sub">Graphite</span><div class="right" data-region="gstatus">${gStatusChip()}</div></div>
+        <div class="card-body gcard-body">
+          <div class="gcard-info">
+            <strong>Graphite notebook</strong>
+            <p>When a task is marked done, Torque sends it to the <a href="${esc(GRAPHITE_APP_URL)}" target="_blank" rel="noopener">Graphite</a> inbox as a draft. Once it's filed in a notebook, the task shows an “In notebook” link.</p>
+            <p class="gcard-help">In Graphite: Team &gt; pick team &gt; Connect Torque &gt; Generate Torque key &gt; Copy (personal: Settings &gt; Connect Torque).</p>
+          </div>
+          <form class="inline-form gform" data-graphite-form novalidate>
+            <label class="field"><span>${on ? "Replace key" : "Connection key"}</span><input class="input gkey" name="gkey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${on ? esc(maskKey(S.graphite.config.key)) : "gtk_…"}"></label>
+            <div class="gline${S.graphite.keyBad ? " err" : ""}" data-gline data-gdefault>${gDefaultLine()}</div>
+            <div class="form-actions">
+              ${on ? `<button type="button" class="btn btn-ghost btn-danger" data-gdisconnect>Disconnect</button>` : ""}
+              <button type="button" class="btn" data-gtest>Test connection</button>
+              <button type="submit" class="btn btn-primary" data-gsave>Save</button>
+            </div>
+          </form>
+        </div>
+      </section>`;
+}
+function rerenderGraphiteCard(line, cls = "") {
+  const card = $("[data-graphite-card]");
+  if (!card) return;
+  const tmp = document.createElement("div"); tmp.innerHTML = integrationsCardHtml().trim();
+  const fresh = tmp.firstElementChild; if (!fresh) return;
+  card.replaceWith(fresh);
+  if (line) gLine(line, cls);
+}
+function gLine(text, cls = "") { const el = $("[data-gline]"); if (el) { el.innerHTML = text; el.className = "gline" + (cls ? " " + cls : ""); el.removeAttribute("data-gdefault"); } }
+function gErrText(err) {
+  if (err.kind === "key") return "Invalid key: Graphite rejected it. Generate a new Torque key in Graphite and paste it here.";
+  if (err.kind === "missing") return "Graphite isn't ready for Torque yet (its update may not be live).";
+  if (err.kind === "network") return "Couldn't reach Graphite. Check your connection and try again.";
+  return "Graphite said: " + esc(err.message);
+}
+async function graphiteTestFlow(btn) {
+  const input = $("[data-graphite-form] [name=gkey]");
+  const key = (input && input.value.trim()) || (S.graphite.config && S.graphite.config.key) || "";
+  if (!key) return gLine("Paste a key first.", "err");
+  setBusy(btn, true, "Testing…");
+  try { await S.graphite.test(key); gLine(`${ICON.check(13, 2.6)} Connection works.`, "ok"); }
+  catch (err) { gLine(gErrText(err), "err"); }
+  finally { if (btn.isConnected) setBusy(btn, false); }
+}
+async function graphiteSaveFlow(f) {
+  const btn = $("[data-gsave]", f);
+  const key = f.gkey.value.trim();
+  if (!key) return gLine(S.graphite.connected ? "Paste a new key to replace the current one." : "Paste a key first.", "err");
+  if (!/^gtk_[A-Za-z0-9_\-]{4,}$/.test(key)) return gLine("Graphite keys start with gtk_. Copy the whole key from Graphite.", "err");
+  setBusy(btn, true, "Saving…");
+  let warn = "";
+  try {
+    try { await S.graphite.test(key); }
+    catch (err) { if (err.kind === "key") { gLine(gErrText(err), "err"); return; } warn = gErrText(err); }
+    await S.graphite.save(key);
+    toast("Graphite connected");
+    rerenderGraphiteCard(warn ? `Saved. ${warn}` : `${ICON.check(13, 2.6)} Saved. ${gDefaultLine()}`, warn ? "warn" : "ok");
+    graphiteAfterLoad(false);
+  } catch (err) { gLine(esc(err.message || "Couldn't save."), "err"); }
+  finally { if (btn.isConnected) setBusy(btn, false); }
+}
+async function graphiteDisconnectFlow() {
+  if (!(await confirmDialog("Disconnect Graphite?", "Finished tasks will stop going to the Graphite inbox. Entries already in Graphite stay there.", "Disconnect", true))) return;
+  try { await S.graphite.disconnect(); toast("Graphite disconnected"); rerenderGraphiteCard(); paintGraphite(); }
+  catch (err) { toast(err.message || "Couldn't disconnect", "err"); }
+}
 
 /* ==========================================================
    Team chat + file vault
